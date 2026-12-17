@@ -58,7 +58,8 @@ window.CCSU_RTI_CONFIG = {
     cc: ["vigilance@ccsuniversity.ac", "ccsu.vigilance@ccsuniversity.ac"],   // CC on every online submission
     captcha: false,                              // false = no reCAPTCHA page (one-click). FormSubmit recommends keeping it on against spam.
     maxTotalMB: 10,                              // FormSubmit limit: all attachments together must not exceed 10 MB
-    timeoutMs: 60000
+    timeoutMs: 180000,
+    slowNoticeMs: 15000
   },
 
   referencePrefix: "CCSU/RTI",

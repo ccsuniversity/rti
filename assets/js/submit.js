@@ -36,7 +36,7 @@ async function send(o){
   if (!enabled()) return { ok: false, disabled: true, message: "online submission disabled" };
   const { fd, skipped } = buildFormData(o);
   const url = FS.endpoint.replace(/\/?$/, "/") + FS.to;
-  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), FS.timeoutMs || 60000);
+  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), FS.timeoutMs || 180000);
   try {
     const res = await fetch(url, { method: "POST", body: fd, signal: ctl.signal });
     const text = await res.text();
@@ -71,15 +71,23 @@ function panel(box, kind){
     verify: ["Your verification request", "आपका सत्यापन अनुरोध"]
   }[kind];
   const what = () => t(names[0], names[1]);
+  function renderSending(){
+    box.innerHTML = '<span class="spinner" aria-hidden="true"></span><span>' + (api.slow
+      ? t("Still sending to the University… this can take up to 3 minutes. Please don't close this page.", "विश्वविद्यालय को भेजा जा रहा है… इसमें 3 मिनट तक लग सकते हैं। कृपया यह पृष्ठ बंद न करें।")
+      : t("Sending " + names[0].toLowerCase() + " to the University…", "विश्वविद्यालय को भेजा जा रहा है…")) + '</span>';
+  }
+  function setRetryDisabled(on){ const rb = box.querySelector(".online-retry"); if (rb) rb.disabled = !!on; }
   const api = {
     state: "draft", lastRes: null,
     sending(){
+      if (api.state !== "sending") { api.slow = false; clearTimeout(api.slowTimer); api.slowTimer = setTimeout(() => { if (api.state === "sending") { api.slow = true; renderSending(); } }, FS.slowNoticeMs || 15000); }
       api.state = "sending";
       box.hidden = false; box.className = "online-box sending";
-      box.innerHTML = '<span class="spinner" aria-hidden="true"></span><span>' + t("Sending " + names[0].toLowerCase() + " to the University…", "विश्वविद्यालय को भेजा जा रहा है…") + '</span>';
+      renderSending();
+      setRetryDisabled(true);
     },
     done(res){
-      api.lastRes = res;
+      api.lastRes = res; clearTimeout(api.slowTimer);
       if (res && res.ok) {
         api.state = "online";
         box.className = "online-box ok";
@@ -89,11 +97,18 @@ function panel(box, kind){
       } else {
         api.state = "failed";
         box.className = "online-box err";
+        const timedOut = !!(res && res.message === "timeout");
+        if (timedOut) {
+          box.className = "online-box warn";
+          box.innerHTML = '<b>⏳ ' + t("We couldn't confirm delivery (the mail service is slow).", "डिलीवरी की पुष्टि नहीं हो सकी (मेल सेवा धीमी है)।") + '</b> ' +
+            t(names[0] + " is saved and the PDF is ready — please complete the email step below; do not resubmit unless asked.", "यह सहेजा गया है और PDF तैयार है — कृपया नीचे दिया गया ई-मेल चरण पूरा करें; जब तक कहा न जाए दोबारा जमा न करें।");
+        } else {
         box.innerHTML = '<b>⚠ ' + t("Online submission failed.", "ऑनलाइन जमा विफल रहा।") + '</b> ' +
           t(names[0] + " was saved in this browser and the PDF is ready, but it could not be emailed automatically" + (res && res.message ? " (" + res.message + ")" : "") + ".", "यह इस ब्राउज़र में सहेजा गया है और PDF तैयार है, किंतु स्वतः ई-मेल नहीं हो सका।") +
           ' ' + t("Please retry, or use the \"Email\" button below and attach the PDF.", "कृपया पुनः प्रयास करें, या नीचे \"ई-मेल\" बटन से PDF संलग्न कर भेजें।") +
           '<div class="btn-row" style="margin-top:10px"><button type="button" class="btn sm maroon online-retry">↻ ' + t("Retry online submission", "पुनः ऑनलाइन जमा करें") + '</button></div>';
         const rb = box.querySelector(".online-retry"); if (rb && api.onRetry) rb.onclick = api.onRetry;
+        }
       }
     },
     draftOnly(){

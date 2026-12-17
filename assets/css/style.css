@@ -309,3 +309,4 @@ img.thumb,.thumb.pdf{width:56px;height:56px;object-fit:cover;border:1px solid #c
 .upload-list,.file-chip img.thumb{flex-shrink:0}
 html{scroll-padding-top:calc(var(--navh,56px) + 70px)}
 input,select,textarea,button{scroll-margin-top:calc(var(--navh,56px) + 70px);scroll-margin-bottom:24px}
+.online-box.warn{background:#fff8e1;border-color:#c9971a;color:#6b4e00}
