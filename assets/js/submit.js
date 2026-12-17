@@ -70,7 +70,7 @@ function panel(box, kind){
     appeal: ["Your First Appeal", "आपकी प्रथम अपील"],
     verify: ["Your verification request", "आपका सत्यापन अनुरोध"]
   }[kind];
-  const what = t(names[0], names[1]);
+  const what = () => t(names[0], names[1]);
   const api = {
     state: "draft", lastRes: null,
     sending(){
@@ -83,7 +83,7 @@ function panel(box, kind){
       if (res && res.ok) {
         api.state = "online";
         box.className = "online-box ok";
-        box.innerHTML = '<b>✓ ' + what + t(" has been emailed to the University (", " विश्वविद्यालय को ई-मेल कर दिया गया है (") + R.esc(FS.to) + t(", with ", ", CC: ") + R.esc(ccList().join(", ")) + t(" in CC)", ")") + '.</b>' +
+        box.innerHTML = '<b>✓ ' + what() + t(" has been emailed to the University (", " विश्वविद्यालय को ई-मेल कर दिया गया है (") + R.esc(FS.to) + t(", with ", ", CC: ") + R.esc(ccList().join(", ")) + t(" in CC)", ")") + '.</b>' +
           (res.skipped && res.skipped.length ? '<br><span class="small">' + t("Not attached (size limit): ", "आकार सीमा के कारण संलग्न नहीं: ") + R.esc(res.skipped.join(", ")) + '</span>' : '') +
           '<br><span class="small">' + t("Keep your PDF copy and reference number for your records.", "अपनी PDF प्रति एवं संदर्भ संख्या अपने पास रखें।") + '</span>';
       } else {
