@@ -12,7 +12,7 @@ $$("select[data-states]").forEach(s => STATES.forEach(n => s.add(new Option(n, n
 $$("select[data-updistricts]").forEach(s => UP_DISTRICTS.forEach(n => s.add(new Option(n, n))));
 
 /* ---------- state ---------- */
-const state = { step: 1, data: {}, files: {}, touched: new Set(), maxStep: 1 };
+const state = { step: 1, data: {}, files: {}, fileObjs: {}, touched: new Set(), maxStep: 1 };
 const fields = () => $$("[name]", form);
 function getVal(el){
   if (el.type === "checkbox") return el.checked;
@@ -195,12 +195,12 @@ function copyComm(){ ["house","locality","po","state","district","districtUP","p
 state.fileErr = {};
 $$("input[type=file]", form).forEach(inp => inp.addEventListener("change", () => {
   const f = inp.files[0], max = +inp.dataset.maxKb, name = inp.name, ok = inp.closest(".field").querySelector(".file-ok");
-  state.touched.add(name); delete state.fileErr[name]; delete state.files[name]; ok.textContent = "";
+  state.touched.add(name); delete state.fileErr[name]; delete state.files[name]; delete state.fileObjs[name]; ok.textContent = "";
   if (f) {
     const isPdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name);
     if (!isPdf) state.fileErr[name] = t("Only PDF files are allowed.","केवल PDF फ़ाइल की अनुमति है।");
     else if (f.size > max * 1024) state.fileErr[name] = t("File is " + Math.ceil(f.size/1024) + " KB – the limit is " + (max >= 1024 ? (max/1024) + " MB" : max + " KB") + ".", "फ़ाइल " + Math.ceil(f.size/1024) + " KB है – सीमा " + (max >= 1024 ? (max/1024) + " MB" : max + " KB") + " है।");
-    else { state.files[name] = { name: f.name, size: f.size }; ok.textContent = "✓ " + f.name + " (" + Math.ceil(f.size/1024) + " KB) — " + t("remember to attach it to your e-mail.","इसे अपने ई-मेल में संलग्न करना याद रखें।"); }
+    else { state.files[name] = { name: f.name, size: f.size }; state.fileObjs[name] = new File([f.slice(0, f.size, f.type || "application/pdf")], f.name, { type: f.type || "application/pdf" }); ok.textContent = "✓ " + f.name + " (" + Math.ceil(f.size/1024) + " KB) — " + t("remember to attach it to your e-mail.","इसे अपने ई-मेल में संलग्न करना याद रखें।"); }
     if (state.fileErr[name]) inp.value = "";
   }
   render(); scheduleSave();
@@ -253,11 +253,49 @@ form.addEventListener("submit", async e => {
   };
   try {
     const doc = await R.buildApplicationPdf(app);
+    app.online = R.online && R.online.enabled() ? "sending" : "draft";
     R.Store.saveApp(app); state.submitted = true; R.Store.clearDraft();
     showAck(app, doc);
+    if (R.online && R.online.enabled()) sendOnline(app, doc);
   } catch (err) { console.error(err); alert(t("Could not generate the PDF: ","PDF नहीं बन सका: ") + err.message); submitBtn.disabled = false; }
   submitBtn.textContent = t("Submit application","आवेदन जमा करें");
 });
+const ONLINE = !!(R.online && R.online.enabled());
+if (ONLINE) submitBtn.innerHTML = '<span class="en">Submit RTI online</span><span class="hi" lang="hi">ऑनलाइन RTI जमा करें</span>';
+function appFields(app){
+  return [
+    ["Reference Number", app.ref], ["Submitted On", R.fmtDateTime(app.submittedAt)],
+    ["Applicant Name", app.p.name], ["Applying As", app.p.applyingFor === "org" ? "On behalf of an organisation" + (app.p.orgName ? " (" + app.p.orgName + ")" : "") : "Self"],
+    ["Email", app.p.email], ["Mobile", "+91 " + app.p.mobile],
+    ["Aadhaar (optional)", app.p.aadhaar ? "XXXX XXXX " + app.p.aadhaar.slice(-4) : "Not provided"],
+    ["Address for Communication", R.addrStr(app.p.comm)], ["Permanent Address", app.p.sameAddr ? "Same as communication address" : R.addrStr(app.p.perm)],
+    ["Department / Section", app.r.department + (app.r.departmentOther ? " - " + app.r.departmentOther : "")],
+    ["Subject", app.r.subject], ["Information Sought", app.r.info], ["Period", app.r.period || "-"],
+    ["Preferred Mode of Receiving Information", R.MODE[app.r.mode] || app.r.mode],
+    ["Supporting Document", app.r.docFile || "None"],
+    ["Fee", "Rs 390/-"], ["Payment UTR / Transaction ID", app.pay.ref]
+  ];
+}
+let ackOnline = null;
+async function sendOnline(app, doc){
+  const box = $("#ackOnline"); if (!ackOnline) ackOnline = R.online.panel(box, "rti");
+  ackOnline.onRetry = () => sendOnline(app, doc);
+  ackOnline.sending();
+  const sup = state.fileObjs.docFile;
+  const res = await R.online.send({
+    subject: "Online RTI Application \u2013 " + app.ref,
+    replyto: app.p.email,
+    fields: appFields(app),
+    pdf: doc.output("blob"), pdfName: R.pdfName(app.ref),
+    files: sup ? [{ file: sup }] : []
+  });
+  app.online = res.ok ? "online" : "failed";
+  const saved = R.Store.findApp(app.ref); if (saved) { saved.online = app.online; R.Store.saveApp(saved); }
+  ackOnline.done(res);
+  $("#ackManual").hidden = !!res.ok;
+  $("#ackMail").classList.toggle("gold", !res.ok);
+  $("#ackMail").classList.toggle("ghost", !!res.ok);
+}
 function showAck(app, doc){
   $("#wizard").hidden = true; const ack = $("#ackPanel"); ack.hidden = false;
   $("#ackRef").textContent = app.ref;

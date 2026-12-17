@@ -48,6 +48,19 @@ window.CCSU_RTI_CONFIG = {
     phone: ""
   },
 
+  // ---- One-click online submission (FormSubmit, https://formsubmit.co – no account, no keys) ----
+  // onlineSubmit: true  -> the Submit buttons send the form + PDF to the University by e-mail through FormSubmit.
+  // onlineSubmit: false -> old behaviour: PDF + pre-filled e-mail draft (mailto) only.
+  onlineSubmit: true,
+  formSubmit: {
+    endpoint: "https://formsubmit.co/",          // standard endpoint (supports file attachments); the recipient is appended
+    to: "registrar@ccsuniversity.ac",            // RTI applications, First Appeals and verification requests are sent here
+    cc: ["vigilance@ccsuniversity.ac", "ccsu.vigilance@ccsuniversity.ac"],   // CC on every online submission
+    captcha: false,                              // false = no reCAPTCHA page (one-click). FormSubmit recommends keeping it on against spam.
+    maxTotalMB: 10,                              // FormSubmit limit: all attachments together must not exceed 10 MB
+    timeoutMs: 60000
+  },
+
   referencePrefix: "CCSU/RTI",
   appealPrefix: "CCSU/RTI/FA",
   replyDays: 30,        // Sec 7(1) RTI Act

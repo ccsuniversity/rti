@@ -66,13 +66,41 @@ form.addEventListener("submit", async e => {
   const ap = { ref: R.makeRef(C.appealPrefix), createdAt: new Date().toISOString(), appRef: val("appRef"), name: val("name"), email: val("email"), mobile: val("mobile"), address: val("address"),
     appDate: val("appDate"), subject: val("subject"), noReply: val("noReply"), replyDate: val("noReply") ? "" : val("replyDate"), grounds: val("grounds"), relief: val("relief"),
     lastDate: dl.last ? dl.last.toISOString() : "", late: !!dl.late, delayReason: dl.late ? val("delayReason") : "" };
-  const doc = await R.buildAppealPdf(ap); R.Store.saveAppeal(ap);
+  const doc = await R.buildAppealPdf(ap);
+  ap.online = R.online && R.online.enabled() ? "sending" : "draft";
+  R.Store.saveAppeal(ap);
   form.hidden = true; const ack = $("#appealAck"); ack.hidden = false;
   $("#apRef").textContent = ap.ref;
+  try { doc.save(R.pdfName(ap.ref)); } catch (e) { console.warn("auto-download", e); }
   $("#apDownload").onclick = () => doc.save(R.pdfName(ap.ref));
+  if (R.online && R.online.enabled()) sendOnline(ap, doc); else if ($("#apOnline")) { $("#apOnline").hidden = false; R.online && R.online.panel($("#apOnline"), "appeal").draftOnly(); }
   $("#apMail").href = R.mailto(R.faaEmail(), "First Appeal " + ap.ref + " (RTI " + ap.appRef + ")", R.appealMailBody(ap));
   window.__lastPdf = doc; window.scrollTo({ top: 0, behavior: "smooth" }); ack.querySelector("h2").focus();
 });
+let apOnline = null;
+async function sendOnline(ap, doc){
+  const box = $("#apOnline"); if (!apOnline) apOnline = R.online.panel(box, "appeal");
+  apOnline.onRetry = () => sendOnline(ap, doc);
+  apOnline.sending();
+  const res = await R.online.send({
+    subject: "Online RTI First Appeal \u2013 " + ap.ref,
+    replyto: ap.email,
+    fields: [
+      ["First Appeal Reference", ap.ref], ["RTI Application Reference", ap.appRef], ["Filed On", R.fmtDateTime(ap.createdAt)],
+      ["Appellant Name", ap.name], ["Email", ap.email], ["Mobile", ap.mobile ? "+91 " + ap.mobile : "-"], ["Postal Address", ap.address],
+      ["Date of RTI Application", ap.appDate], ["Subject of RTI Application", ap.subject || "-"],
+      ["PIO Reply", ap.noReply ? "No reply received within 30 days" : "Reply dated " + ap.replyDate],
+      ["Grounds of Appeal", ap.grounds], ["Relief Sought", ap.relief || "-"],
+      ["Last Date for First Appeal", ap.lastDate ? R.fmtDate(ap.lastDate) : "-"], ["Filed Late", ap.late ? "Yes" : "No"], ["Reason for Delay", ap.delayReason || "-"]
+    ],
+    pdf: doc.output("blob"), pdfName: R.pdfName(ap.ref)
+  });
+  ap.online = res.ok ? "online" : "failed";
+  const all = R.Store.appeals(); const sv = all.find(x => x.ref === ap.ref); if (sv) { sv.online = ap.online; R.Store.saveAppeal(sv); }
+  apOnline.done(res);
+  $("#apMail").classList.toggle("gold", !res.ok); $("#apMail").classList.toggle("ghost", !!res.ok);
+}
+if (R.online && R.online.enabled()) btn.innerHTML = '<span class="en">Submit First Appeal online</span><span class="hi" lang="hi">प्रथम अपील ऑनलाइन जमा करें</span>';
 document.addEventListener("langchange", render);
 const q = new URLSearchParams(location.search).get("ref"); if (q) prefill(q);
 render();

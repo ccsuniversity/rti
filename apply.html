@@ -129,7 +129,7 @@
 
  <div class="btn-row between" style="margin-top:10px">
   <div class="btn-row"><button type="button" class="btn ghost" id="backBtn" hidden>← <span class="en">Back</span><span class="hi" lang="hi">पीछे</span></button><button type="button" class="btn ghost sm" id="clearForm"><span class="en">Clear form</span><span class="hi" lang="hi">फ़ॉर्म साफ़ करें</span></button></div>
-  <div class="btn-row"><span id="gateMsg" class="small muted" aria-live="polite"></span><button type="button" class="btn" id="nextBtn" disabled><span class="en">Next</span><span class="hi" lang="hi">आगे</span> →</button><button type="submit" class="btn gold" id="submitBtn" hidden disabled><span class="en">Submit application</span><span class="hi" lang="hi">आवेदन जमा करें</span></button></div>
+  <div class="btn-row"><span id="gateMsg" class="small muted" aria-live="polite"></span><button type="button" class="btn" id="nextBtn" disabled><span class="en">Next</span><span class="hi" lang="hi">आगे</span> →</button><button type="submit" class="btn gold" id="submitBtn" hidden disabled><span class="en">Submit RTI online</span><span class="hi" lang="hi">ऑनलाइन RTI जमा करें</span></button></div>
  </div>
 </form>
 <aside><div class="summary">
@@ -148,8 +148,9 @@
  <p><span class="en">Thank you,</span><span class="hi" lang="hi">धन्यवाद,</span> <b id="ackName"></b>. <span class="en">Your reference number is:</span><span class="hi" lang="hi">आपकी संदर्भ संख्या है:</span></p>
  <div class="refno" id="ackRef"></div>
  <p class="notice ok" id="ackAuto" hidden>⬇ <span class="en">Your PDF copy (acknowledgement + application) has been downloaded automatically. If it did not, use the button below.</span><span class="hi" lang="hi">आपकी PDF प्रति (पावती + आवेदन) स्वतः डाउनलोड हो गई है। यदि नहीं हुई, तो नीचे दिए बटन का उपयोग करें।</span></p>
+ <div class="online-box" id="ackOnline" role="status" aria-live="polite" hidden></div>
  <p class="muted"><span class="en">Indicative reply due by</span><span class="hi" lang="hi">सांकेतिक उत्तर देय तिथि</span> <b id="ackDue"></b> <span class="en">(30 days)</span><span class="hi" lang="hi">(30 दिन)</span></p>
- <div class="notice info" style="text-align:left"><b><span class="en">Important — complete these two steps:</span><span class="hi" lang="hi">महत्वपूर्ण — ये दो चरण पूरे करें:</span></b><ol class="steps-list mb0"><li><span class="en">Download the PDF (acknowledgement + full application).</span><span class="hi" lang="hi">PDF डाउनलोड करें (पावती + पूर्ण आवेदन)।</span></li><li><span class="en">Click “Email application to RTI cell”, attach the PDF and any supporting document, and send it to</span><span class="hi" lang="hi">“आरटीआई सेल को ई-मेल करें” पर क्लिक करें, PDF एवं सहायक दस्तावेज़ संलग्न करें, और भेजें:</span> <b id="ackEmail"></b>.</li></ol></div>
+ <div class="notice info" id="ackManual" style="text-align:left"><b><span class="en">Important — complete these two steps:</span><span class="hi" lang="hi">महत्वपूर्ण — ये दो चरण पूरे करें:</span></b><ol class="steps-list mb0"><li><span class="en">Download the PDF (acknowledgement + full application).</span><span class="hi" lang="hi">PDF डाउनलोड करें (पावती + पूर्ण आवेदन)।</span></li><li><span class="en">Click “Email application to RTI cell”, attach the PDF and any supporting document, and send it to</span><span class="hi" lang="hi">“आरटीआई सेल को ई-मेल करें” पर क्लिक करें, PDF एवं सहायक दस्तावेज़ संलग्न करें, और भेजें:</span> <b id="ackEmail"></b>.</li></ol></div>
  <div class="btn-row" style="justify-content:center">
   <button type="button" class="btn gold big-dl" id="ackDownload">⬇ <span class="en">Download PDF copy</span><span class="hi" lang="hi">पीडीएफ डाउनलोड करें</span></button>
   <a class="btn gold" id="ackMail" href="#">✉ <span class="en">Email application to RTI cell</span><span class="hi" lang="hi">आरटीआई सेल को ई-मेल करें</span></a>
@@ -166,7 +167,7 @@
   <div><div class="f-brand"><img src="assets/img/ccsu-seal-192.png" alt="" width="70" height="70"><div><b>Chaudhary Charan Singh University, Meerut</b><span lang="hi">चौधरी चरण सिंह विश्वविद्यालय, मेरठ</span><br><span class="small" lang="hi">यत्र सत्यस्य परमं निधानम्</span></div></div>
     <p class="small" style="margin-top:12px">Ramgarhi, Meerut, Uttar Pradesh 250004, India</p>
     <p class="small part-of"><span class="en">This portal is part of</span><span class="hi" lang="hi">यह पोर्टल इसका भाग है</span> <a href="https://www.ccsuniversity.ac" target="_blank" rel="noopener">www.ccsuniversity.ac</a>.</p>
-    <p class="small"><span class="en">This portal prepares RTI applications and first appeals in your browser. Nothing you type is uploaded to any server.</span><span class="hi" lang="hi">यह पोर्टल आपके ब्राउज़र में ही आवेदन तैयार करता है। आपकी कोई जानकारी किसी सर्वर पर अपलोड नहीं होती।</span></p></div>
+    <p class="small"><span class="en">This portal prepares RTI applications and first appeals in your browser. When you click Submit online, your submission and PDF are relayed through FormSubmit (formsubmit.co) to the University.</span><span class="hi" lang="hi">यह पोर्टल आपके ब्राउज़र में ही आवेदन तैयार करता है। ऑनलाइन जमा करने पर आपका आवेदन एवं PDF, FormSubmit (formsubmit.co) के माध्यम से विश्वविद्यालय को भेजा जाता है।</span></p></div>
   <div><h4><span class="en">Quick links</span><span class="hi" lang="hi">त्वरित लिंक</span></h4><ul>
     <li><a href="apply.html"><span class="en">Submit RTI Request</span><span class="hi" lang="hi">आरटीआई आवेदन करें</span></a></li><li><a href="track.html"><span class="en">Track Application</span><span class="hi" lang="hi">आवेदन की स्थिति</span></a></li>
     <li><a href="appeal.html"><span class="en">File First Appeal</span><span class="hi" lang="hi">प्रथम अपील करें</span></a></li><li><a href="verify.html"><span class="en">Document Verification</span><span class="hi" lang="hi">दस्तावेज़ सत्यापन</span></a></li><li><a href="faq.html"><span class="en">FAQ</span><span class="hi" lang="hi">प्रश्नोत्तर</span></a></li>
@@ -181,6 +182,7 @@
 </footer>
 <script src="assets/js/config.js"></script>
 <script src="assets/js/common.js"></script>
+<script src="assets/js/submit.js"></script>
 <script src="assets/js/vendor/jspdf.umd.min.js"></script><script src="assets/js/apply.js"></script>
 </body>
 </html>

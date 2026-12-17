@@ -206,3 +206,15 @@ footer.site .part-of{margin-top:12px;color:var(--gold)}footer.site .part-of a{co
 .f-credit{background:var(--navy-dd);color:#b9c3ea;font-size:.78rem;text-align:center;border-top:1px solid rgba(244,199,81,.25)}
 .f-credit .container{padding-top:10px;padding-bottom:2px}
 .f-credit a{color:var(--gold);text-decoration:underline}
+
+.online-box{margin:14px auto;max-width:760px;padding:14px 18px;border-radius:8px;text-align:center;border:1px solid #c9d3f0;background:#eef3ff;animation:fadeIn .3s}
+.online-box.ok{background:#e8f6ec;border-color:#2e8b4f;color:#1d5e34}
+.online-box.err{background:#fdecea;border-color:#b3261e;color:#7a1a15}
+.online-box.sending{display:flex;align-items:center;justify-content:center;gap:12px;color:var(--navy)}
+.online-box.info{background:#fff8e1;border-color:var(--gold-d)}
+.spinner{width:22px;height:22px;border:3px solid #c9d3f0;border-top-color:var(--navy);border-radius:50%;animation:spin .8s linear infinite;display:inline-block}
+@keyframes spin{to{transform:rotate(360deg)}}
+.sub-status{display:inline-block;font-size:.75rem;font-weight:700;padding:2px 9px;border-radius:999px;margin-top:4px;white-space:nowrap;border:1px solid #c9d3f0;background:#eef3ff;color:var(--navy)}
+.sub-status.sub-online{background:#e8f6ec;border-color:#2e8b4f;color:#1d5e34}
+.sub-status.sub-failed{background:#fdecea;border-color:#b3261e;color:#7a1a15}
+.sub-status.sub-draft{background:#fff8e1;border-color:var(--gold-d);color:#6b4e00}

@@ -69,19 +69,23 @@ form.addEventListener("submit", async e => {
   e.preventDefault(); Object.keys(RULES).forEach(n => touched.add(n)); render();
   if (btn.disabled) { const b = form.querySelector("[aria-invalid=true]"); if (b) b.focus(); return; }
   const v = { ref: R.makeRef("CCSU/VER"), createdAt: new Date().toISOString() }; Object.keys(RULES).forEach(n => v[n] = val(n));
-  const doc = await buildPdf(v); const all = load(); all.unshift(v); saveAll(all);
+  const doc = await buildPdf(v);
+  v.online = R.online && R.online.enabled() ? "sending" : "draft";
+  const all = load(); all.unshift(v); saveAll(all);
   form.hidden = true; const ack = $("#verAck"); ack.hidden = false;
   $("#verRef").textContent = v.ref;
+  try { doc.save(R.pdfName(v.ref)); } catch (e) { console.warn("auto-download", e); }
   $("#verDownload").onclick = () => doc.save(R.pdfName(v.ref));
+  if (R.online && R.online.enabled()) sendOnline(v, doc);
   $("#verMail").href = R.mailto(recipients().join(","), "Document verification " + v.ref + " – " + v.name, mailBody(v));
   $("#verMailTo").textContent = recipients().join(", ");
   window.__lastPdf = doc; renderList(); ack.querySelector("h2").focus(); ack.scrollIntoView({ behavior: "smooth" });
 });
-$("#verNew").addEventListener("click", () => { form.reset(); touched.clear(); form.hidden = false; $("#verAck").hidden = true; render(); });
+$("#verNew").addEventListener("click", () => { if ($("#verOnline")) $("#verOnline").hidden = true; form.reset(); touched.clear(); form.hidden = false; $("#verAck").hidden = true; render(); });
 function renderList(){
   const list = load(), box = $("#verList"); $("#verCount").textContent = list.length;
   box.innerHTML = list.length ? '<table class="tbl responsive"><thead><tr><th>' + t("Reference","संदर्भ") + '</th><th>' + t("Student","छात्र") + '</th><th>' + t("Document","दस्तावेज़") + '</th><th>' + t("Actions","कार्य") + '</th></tr></thead><tbody>' +
-    list.map(v => '<tr><td data-th="Ref"><b>' + R.esc(v.ref) + '</b><br><span class="small muted">' + R.fmtDate(v.createdAt) + '</span></td><td data-th="' + t("Student","छात्र") + '">' + R.esc(v.name) + '</td><td data-th="' + t("Document","दस्तावेज़") + '">' + DOCS[v.docType] + (v.purpose === "wes" ? " · WES" : "") + '</td><td data-th=""><div class="btn-row"><button class="btn sm ghost" data-vdl="' + R.esc(v.ref) + '">PDF</button><a class="btn sm ghost" href="' + R.mailto(v.purpose === "wes" ? WES.join(",") : REG, "Document verification " + v.ref + " – " + v.name, mailBody(v)) + '">' + t("Email","ई-मेल") + '</a><button class="btn sm maroon" data-vdel="' + R.esc(v.ref) + '">' + t("Delete","हटाएँ") + '</button></div></td></tr>').join("") + '</tbody></table>'
+    list.map(v => '<tr><td data-th="Ref"><b>' + R.esc(v.ref) + '</b><br><span class="small muted">' + R.fmtDate(v.createdAt) + '</span></td><td data-th="' + t("Student","छात्र") + '">' + R.esc(v.name) + '</td><td data-th="' + t("Document","दस्तावेज़") + '">' + DOCS[v.docType] + (v.purpose === "wes" ? " · WES" : "") + '<br>' + (R.online ? R.online.badge(v.online) : "") + '</td><td data-th=""><div class="btn-row"><button class="btn sm ghost" data-vdl="' + R.esc(v.ref) + '">PDF</button><a class="btn sm ghost" href="' + R.mailto(v.purpose === "wes" ? WES.join(",") : REG, "Document verification " + v.ref + " – " + v.name, mailBody(v)) + '">' + t("Email","ई-मेल") + '</a><button class="btn sm maroon" data-vdel="' + R.esc(v.ref) + '">' + t("Delete","हटाएँ") + '</button></div></td></tr>').join("") + '</tbody></table>'
     : '<div class="empty">' + t("No verification requests saved in this browser yet.","इस ब्राउज़र में अभी कोई सत्यापन अनुरोध सहेजा नहीं है।") + '</div>';
 }
 document.addEventListener("click", async e => {
@@ -91,5 +95,28 @@ document.addEventListener("click", async e => {
   if (b.dataset.vdel) { if (!confirm(t("Delete this request from this browser?","यह अनुरोध हटाएँ?"))) return; saveAll(load().filter(x => x.ref !== b.dataset.vdel)); renderList(); R.toast(t("Deleted","हटाया गया")); }
 });
 document.addEventListener("langchange", () => { render(); renderList(); });
+let verOnline = null;
+async function sendOnline(v, doc){
+  const box = $("#verOnline"); if (!verOnline) verOnline = R.online.panel(box, "verify");
+  verOnline.onRetry = () => sendOnline(v, doc);
+  verOnline.sending();
+  const res = await R.online.send({
+    subject: "Online Document Verification Request \u2013 " + v.ref + (v.purpose === "wes" ? " (WES)" : ""),
+    replyto: v.email,
+    fields: [
+      ["Verification Reference", v.ref], ["Requested On", R.fmtDateTime(v.createdAt)],
+      ["Student Name", v.name], ["Enrolment / Roll No.", v.roll], ["Course", v.course], ["Year", v.year],
+      ["Document Type", DOCS[v.docType]], ["Purpose", v.purpose === "wes" ? "WES (World Education Services)" : "General verification"],
+      ["Reply Email", v.email], ["Verification Fee", "Rs 390/-"], ["Payment UTR / Transaction ID", v.payRef],
+      ["Documents to be verified", "To be sent by the student by e-mail / post as per the University's verification instructions"]
+    ],
+    pdf: doc.output("blob"), pdfName: R.pdfName(v.ref)
+  });
+  v.online = res.ok ? "online" : "failed";
+  const all = load(); const sv = all.find(x => x.ref === v.ref); if (sv) { sv.online = v.online; saveAll(all); }
+  verOnline.done(res); renderList();
+  $("#verMail").classList.toggle("gold", !res.ok); $("#verMail").classList.toggle("ghost", !!res.ok);
+}
+if (R.online && R.online.enabled()) btn.innerHTML = '<span class="en">Submit verification request online</span><span class="hi" lang="hi">सत्यापन अनुरोध ऑनलाइन जमा करें</span>';
 render(); renderList();
 })();

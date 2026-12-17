@@ -3,7 +3,7 @@
 <p align="center"><b>चौधरी चरण सिंह विश्वविद्यालय, मेरठ — ऑनलाइन आरटीआई एवं दस्तावेज़ सत्यापन पोर्टल</b><br><i>यत्र सत्यस्य परमं निधानम्</i></p>
 <p align="center"><a href="https://ccsuniversity.github.io/rti/"><b>▶ Open the live portal</b></a> · <a href="https://www.ccsuniversity.ac">ccsuniversity.ac</a> · <a href="https://verification.ccsuniversity.ac">verification.ccsuniversity.ac</a> · <a href="https://ccsuniversityweb.com">Result Portal</a></p>
 
-A fully static, bilingual (English / हिन्दी) portal for filing **Right to Information (RTI) applications** and **First Appeals** to Chaudhary Charan Singh University (CCSU), Meerut, under the RTI Act, 2005, plus a **Document Verification** section for marksheets, degrees, transcripts and WES. It runs on **GitHub Pages** with no backend, database, sign-up or third-party scripts.
+A fully static, bilingual (English / हिन्दी) portal for filing **Right to Information (RTI) applications** and **First Appeals** to Chaudhary Charan Singh University (CCSU), Meerut, under the RTI Act, 2005, plus a **Document Verification** section for marksheets, degrees, transcripts and WES. It runs on **GitHub Pages** with no backend, database or sign-up. One-click online submission is relayed to the University's e-mail by [FormSubmit](https://formsubmit.co) (no account or keys).
 
 ## Pages
 
@@ -20,6 +20,23 @@ A fully static, bilingual (English / हिन्दी) portal for filing **Rig
 
 **On submit** the browser generates a reference number (`CCSU/RTI/YYYY/MMDD####`, appeals `CCSU/RTI/FA/…`, verification `CCSU/VER/…`) and a PDF (an acknowledgement slip plus the full application, titled "Application under the RTI Act, 2005") using a locally vendored [jsPDF 4.2.1](assets/js/vendor/) (MIT). It then offers **Download PDF** and a prefilled **mailto:** draft. A copy is kept in `localStorage`. Verification e-mails go to registrar@ccsuniversity.ac for general requests, and to vigilance@ccsuniversity.ac and ccsu.vigilance@ccsuniversity.ac for WES.
 
+## One-click online submission (FormSubmit)
+
+The buttons **Submit RTI online**, **Submit First Appeal online** and **Submit verification request online** send the submission straight to the University:
+
+- The browser builds a `multipart/form-data` POST to `https://formsubmit.co/registrar@ccsuniversity.ac` containing the form fields (readable labels), `_subject` (e.g. `Online RTI Application – CCSU/RTI/2026/XXXXXXXX`), `_cc=vigilance@ccsuniversity.ac,ccsu.vigilance@ccsuniversity.ac`, `_template=table`, `_captcha=false`, `_replyto=<applicant e-mail>`, an empty honeypot `_honey`, `_url`, and the generated PDF as `attachment`. On the RTI form the uploaded supporting PDF (max 2 MB) is attached too. First Appeals and verification requests (general and WES) also go to registrar@ with both vigilance addresses in CC.
+- The random reference number, the automatic PDF download and the acknowledgement page are unchanged. The acknowledgement shows a spinner while sending, then either “Your RTI has been emailed to the University (registrar@, with vigilance@ and ccsu.vigilance@ in CC)” or an error with **Retry online submission**. The pre-filled **Email** (mailto) button stays as a fallback.
+- **My Applications** (and the verification list) shows **Submitted online**, **Online submission failed** or **Draft email only** for each item.
+- Why the standard endpoint and not `/ajax/`: FormSubmit's AJAX endpoint is reported not to deliver file attachments, while the standard endpoint does and returns a readable response cross-origin.
+- **Attachment limit:** FormSubmit allows several files per submission, but all attachments together must not exceed **10 MB** ([FormSubmit documentation](https://formsubmit.co/documentation)). The generated PDF is about 0.3 MB and supporting uploads are limited to 2 MB by the form, so normal submissions stay far below this. If attachments would exceed the limit, the extra uploaded files are left out and the e-mail says so.
+- FormSubmit does not accept submissions from pages opened as local `file://` files; serve the site over http(s).
+
+### One-time activation
+
+The first time anyone submits through FormSubmit to registrar@ccsuniversity.ac, FormSubmit sends an **activation e-mail** to **registrar@ccsuniversity.ac** with an “Activate Form” link. Someone with access to that mailbox must click it **once**. Until then, submissions are held by FormSubmit and are not delivered (FormSubmit keeps held submissions for 30 days, but **uploaded files are not kept**, so attachments from submissions made before activation can be lost). After activation, submissions and their attachments are delivered normally. Check the spam folder if the activation e-mail does not appear. Changing the recipient address in `config.js` requires activating the new address again.
+
+Set `onlineSubmit: false` in `assets/js/config.js` to switch online submission off and go back to PDF + mailto only.
+
 ## Configure: `assets/js/config.js`
 Edit only this file. Keep the quotes, and leave a value `""` until it is notified.
 
@@ -31,12 +48,18 @@ Edit only this file. Keep the quotes, and leave a value `""` until it is notifie
 | `pio.address`, `faa.address` | Registrar office, Ramgarhi, Meerut 250004 | Exact postal address of each officer |
 | `fee.amount`, `fee.label` | `390`, `Rs 390/-` | Fee shown on the RTI form, as published on verification.ccsuniversity.ac |
 | `staffContact` | RTI Cell, registrar@ccsuniversity.ac | Staff page contact |
+| `onlineSubmit` | `true` | `false` turns off online submission (PDF + mailto only) |
+| `formSubmit.endpoint` | `https://formsubmit.co/` | FormSubmit endpoint |
+| `formSubmit.to` | `registrar@ccsuniversity.ac` | Recipient of online submissions |
+| `formSubmit.cc` | vigilance@, ccsu.vigilance@ | CC list for online submissions |
+| `formSubmit.captcha` | `false` | `true` adds FormSubmit's reCAPTCHA page |
+| `formSubmit.maxTotalMB` | `10` | FormSubmit attachment limit |
 
 ## Deploy
 GitHub Pages serves this repo from the `main` branch, root folder (`.nojekyll` included). There is no build step, so a push to `main` goes live within about a minute. To preview locally, run `python3 -m http.server` in the parent folder and open `http://localhost:8000/rti/`. PDF generation needs http(s), not `file://`.
 
 ## Privacy
-Everything stays in the applicant's browser (`localStorage`). Uploaded files are only checked for type and size and are never read or sent. Data leaves the device only through the user-initiated `mailto:` link, or a printed copy sent by post.
+Drafts and saved copies stay in the applicant's browser (`localStorage`). When the applicant clicks **Submit online**, the submission and its PDF (plus the RTI supporting document, if uploaded) are relayed through FormSubmit (formsubmit.co) to the University's e-mail. The `mailto:` fallback and printed copies by post remain available.
 
 ## Sources
 | Fact used in the portal | Source |
@@ -54,8 +77,7 @@ This portal helps applicants prepare their requests. It does not replace the sta
 The portal shows only the University's three e-mail IDs, as a labelled list in the footer, on the Staff page and on the Document Verification page:
 
 - **Registrar:** registrar@ccsuniversity.ac (RTI applications, appeals and general verification)
-- **Vigilance:** vigilance@ccsuniversity.ac (WES verification)
-- **Vigilance:** ccsu.vigilance@ccsuniversity.ac (WES verification)
+- **Vigilance:** vigilance@ccsuniversity.ac, ccsu.vigilance@ccsuniversity.ac (WES verification; both in CC on online submissions)
 
 The header seal and university name, the **Main Website / मुख्य वेबसाइट** links in the top bar and nav, and the footer link all go to the main website, https://www.ccsuniversity.ac. External links open in a new tab.
 
