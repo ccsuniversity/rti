@@ -46,10 +46,19 @@ function daysBetween(a, b){ return Math.round((startOfDay(b) - startOfDay(a)) / 
 
 /* ---------- reference numbers ---------- */
 function makeRef(prefix){
-  const d = new Date(), y = d.getFullYear();
-  const mmdd = String(d.getMonth()+1).padStart(2,"0") + String(d.getDate()).padStart(2,"0");
-  const rnd = new Uint32Array(1); crypto.getRandomValues(rnd);
-  return prefix + "/" + y + "/" + mmdd + String(rnd[0] % 10000).padStart(4,"0");
+  // CCSU/<TYPE>/<YEAR>/<8 random chars>, crypto-random, no ambiguous chars (O, 0, I, 1), unique among saved items
+  const ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", y = new Date().getFullYear();
+  const used = new Set();
+  try {
+    for (const k of ["ccsu_rti_apps_v1", "ccsu_rti_appeals_v1", "ccsu_rti_verif_v1"]) (JSON.parse(localStorage.getItem(k) || "[]") || []).forEach(x => x && x.ref && used.add(String(x.ref).toUpperCase()));
+  } catch (e) {}
+  for (let tries = 0; tries < 50; tries++) {
+    const buf = new Uint8Array(8); crypto.getRandomValues(buf);
+    let code = ""; for (const b of buf) code += ABC[b % ABC.length]; // 256 % 32 === 0, so uniform
+    const ref = prefix + "/" + y + "/" + code;
+    if (!used.has(ref.toUpperCase())) return ref;
+  }
+  return prefix + "/" + y + "/" + Date.now().toString(36).toUpperCase().slice(-8);
 }
 
 /* ---------- officers / email ---------- */
@@ -104,6 +113,8 @@ async function newDoc(title, ref){
     doc.text("(Formerly Meerut University)  |  Ramgarhi, Meerut, Uttar Pradesh 250004", M+27, 19);
     doc.setTextColor(244,199,81); doc.setFont("helvetica","bold"); doc.setFontSize(9.5);
     doc.text(pdfSafe(title), M+27, 25.5);
+    doc.setTextColor(255,255,255); doc.setFont("helvetica","bold"); doc.setFontSize(9);
+    doc.text(pdfSafe("Ref: " + ref), W-M, 25.5, { align:"right" });
   };
   const footer = (n, total) => {
     doc.setDrawColor(244,199,81); doc.setLineWidth(.6); doc.line(M, 284, W-M, 284);
@@ -146,18 +157,19 @@ async function buildApplicationPdf(app){
     ["Applying as", app.p.applyingFor === "org" ? "On behalf of an organisation" + (app.p.orgName ? " (" + app.p.orgName + ")" : "") : "Self"],
     ["Department / Section", app.r.department + (app.r.departmentOther ? " - " + app.r.departmentOther : "")],
     ["Subject", app.r.subject],
-    ["Fee", app.p.bpl === "yes" ? "Exempt - BPL applicant (Sec 7(5), RTI Act); BPL certificate to be attached" : "Rs. " + C.fee.amount + " - Payment ref: " + (app.pay.ref || "-")],
+    ["Fee", "Rs. " + C.fee.amount + "/- - UTR / Transaction ID: " + (app.pay.ref || "-")],
+    ["Paid to", "CCS University, Meerut - Main, SB A/C 20195822291 - IFSC IDIB000M690 - Indian Bank, Meerut University branch"],
     ["Addressed to", officer(C.pio)],
     ["Send to", pioEmail()]
   ]);
   P.h2("What happens next");
-  P.p("1. E-mail this PDF (and any BPL certificate / supporting document) to " + pioEmail() + " using the 'Email application' button, or send a printed, signed copy by post to: " + C.pio.address + ".");
+  P.p("1. E-mail this PDF (and any supporting document) together with the payment details (UTR/transaction ID, date, amount) to " + pioEmail() + " using the 'Email application' button, or send a printed, signed copy by post to: " + C.pio.address + ".");
   P.p("2. The Public Information Officer is required to reply within " + C.replyDays + " days of receiving the request (48 hours where life or liberty is involved) - Section 7(1), RTI Act 2005. The due date shown above is indicative, counted from the date this application was generated.");
-  P.p("3. If you receive no reply in time, or are not satisfied, you may file a First Appeal within " + C.firstAppealDays + " days before the " + officer(C.faa) + " (Section 19(1)). A Second Appeal lies to the Uttar Pradesh State Information Commission, Lucknow, within " + C.secondAppealDays + " days of the first appeal decision (Section 19(3)).");
+  P.p("3. If you receive no reply in time, or are not satisfied, you may file a First Appeal within " + C.firstAppealDays + " days before the " + officer(C.faa) + " (Section 19(1)). A Second Appeal lies to the State Information Commission within " + C.secondAppealDays + " days of the first appeal decision (Section 19(3)).");
   P.p("Status updates are communicated by the University by e-mail / post. This portal does not store your data on any server.", { size: 8.5 });
 
   P.newPage();
-  P.h1("Application for Information (Form 2 format)");
+  P.h1("Application under the RTI Act, 2005");
   P.p("To,", { after:0 }); P.p(officer(C.pio), { bold:true, after:0 }); P.p(C.pio.address, { after:4 });
   P.p("Sub: Request for information under Section 6(1) of the Right to Information Act, 2005 - " + app.r.subject, { bold:true, after:3 });
   P.h2("1. Applicant details");
@@ -166,7 +178,6 @@ async function buildApplicationPdf(app){
     ...(app.p.applyingFor === "org" ? [["Organisation", app.p.orgName]] : []),
     ["Nationality", "Indian"], ["Aadhaar (optional)", app.p.aadhaar ? "XXXX XXXX " + app.p.aadhaar.slice(-4) : "Not provided (not required under the RTI Act)"],
     ["E-mail", app.p.email], ["Mobile", "+91 " + app.p.mobile],
-    ["Below Poverty Line", app.p.bpl === "yes" ? "Yes" + (app.p.bplFile ? " - certificate: " + app.p.bplFile : "") : "No"],
     ["Address for communication", addrStr(app.p.comm)],
     ["Permanent address", app.p.sameAddr ? "Same as communication address" : addrStr(app.p.perm)]
   ]);
@@ -178,10 +189,8 @@ async function buildApplicationPdf(app){
   ]);
   P.p("Information sought:", { bold:true, after:1 });
   P.p(app.r.info, { after:3 });
-  P.h2("3. Fee details");
-  P.kv(app.p.bpl === "yes"
-    ? [["Application fee", "Exempt (BPL) - Section 7(5), RTI Act 2005"], ["Proof", "Copy of BPL certificate enclosed"]]
-    : [["Application fee", "Rs. " + C.fee.amount + " (Rule 5(1), UP RTI Rules 2015)"], ["Payment reference / UTR", app.pay.ref], ["Payment date", app.pay.date ? fmtDate(app.pay.date) : "-"]]);
+  P.h2("3. Fee and payment details");
+  P.kv([["Application fee", "Rs. " + C.fee.amount + "/-"], ["UTR / Transaction ID", app.pay.ref], ["Account Name", "CCS University, Meerut"], ["Account", "Main, SB A/C 20195822291"], ["IFSC", "IDIB000M690"], ["Bank / Branch", "Indian Bank, Meerut University, Meerut"], ["Payment details", "E-mail the payment details (UTR/transaction ID, date, amount) along with the application/documents to " + C.rtiEmail]]);
   P.h2("4. Declaration");
   P.p("I hereby declare that I am a citizen of India and that the information furnished above is true to the best of my knowledge. The information sought does not fall within the restrictions contained in Sections 8 and 9 of the RTI Act, 2005 to the best of my knowledge.");
   P.ensure(24); P.y += 8;
@@ -211,7 +220,7 @@ async function buildAppealPdf(ap){
   P.p(ap.relief || "Direct the PIO to provide the complete information sought, free of cost under Section 7(6) where applicable.", { after:3 });
   if (ap.late && ap.delayReason){ P.h2("5. Reason for delay (proviso to Sec 19(1))"); P.p(ap.delayReason); }
   P.h2("Declaration");
-  P.p("I declare that the facts stated above are true to the best of my knowledge. No fee is payable for a first appeal under the Uttar Pradesh RTI Rules, 2015.");
+  P.p("I declare that the facts stated above are true to the best of my knowledge.");
   P.ensure(20); P.y += 8;
   P.kv([["Date", fmtDate(ap.createdAt)]]);
   P.doc.setFont("helvetica","normal"); P.doc.setFontSize(9.5); P.doc.text("Signature of the appellant: ____________________", P.W-P.M, P.y, { align:"right" });
@@ -227,7 +236,7 @@ function appMailBody(app){
     "Applicant: " + app.p.name + "\nE-mail: " + app.p.email + "\nMobile: +91 " + app.p.mobile + "\nAddress: " + addrStr(app.p.comm) + "\n\n" +
     "Department/Section: " + app.r.department + (app.r.departmentOther ? " - " + app.r.departmentOther : "") + "\nSubject: " + app.r.subject +
     "\nPeriod: " + (app.r.period || "-") + "\nPreferred mode: " + (MODE[app.r.mode] || "") + "\n\nInformation sought:\n" + app.r.info + "\n\n" +
-    (app.p.bpl === "yes" ? "Fee: Exempt (BPL) - certificate attached.\n" : "Fee: Rs. " + C.fee.amount + " - Payment ref/UTR: " + app.pay.ref + "\n") +
+    ("Fee: Rs. " + C.fee.amount + "/- - UTR / Transaction ID: " + app.pay.ref + "\n") +
     "\nThe complete application (PDF " + pdfName(app.ref) + ") is attached.\n\nYours faithfully,\n" + app.p.name;
 }
 function appealMailBody(ap){

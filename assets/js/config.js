@@ -20,7 +20,7 @@ window.CCSU_RTI_CONFIG = {
     title: "Public Information Officer (PIO), CCS University",
     name: "",          // e.g. officer's name as notified  (TO BE FILLED)
     designation: "",   // e.g. Deputy Registrar           (TO BE FILLED)
-    email: "",         // leave "" to use rtiEmail
+    email: "",         // leave "" to use rtiEmail (only one of the three university e-mails: registrar@, vigilance@ or ccsu.vigilance@)
     phone: "",
     address: "Office of the Registrar, Chaudhary Charan Singh University, Ramgarhi, Meerut, Uttar Pradesh 250004"
   },
@@ -30,17 +30,15 @@ window.CCSU_RTI_CONFIG = {
     title: "First Appellate Authority, CCS University",
     name: "",          // (TO BE FILLED)
     designation: "",   // (TO BE FILLED)
-    email: "",         // leave "" to use rtiEmail
+    email: "",         // leave "" to use rtiEmail (only one of the three university e-mails: registrar@, vigilance@ or ccsu.vigilance@)
     phone: "",
     address: "Chaudhary Charan Singh University, Ramgarhi, Meerut, Uttar Pradesh 250004"
   },
 
-  // ---- Fee (Rule 5(1), UP RTI Rules 2015: Rs 10; BPL exempt under Sec 7(5), RTI Act) ----
+  // ---- Fee: Rs 390/-, as published on the University verification page (verification.ccsuniversity.ac) ----
   fee: {
-    amount: 10,
-    paymentUrl: "",    // official online payment link, if any. "" = no Pay button
-    payableTo: "",     // e.g. "Finance Officer, CCS University, Meerut" for DD / IPO (TO BE FILLED)
-    note: "The application fee is payable in the mode notified by the University (cash against receipt, demand draft, banker's cheque or Indian Postal Order payable to the University, or its official online link). Quote the receipt / DD / IPO / UTR number below."
+    amount: 390,
+    label: "Rs 390/-",
   },
 
   // ---- Staff page contact ----

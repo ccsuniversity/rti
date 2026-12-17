@@ -26,16 +26,12 @@ const V = n => state.data[n];
 /* visibility rules (conditional fields) */
 const SHOW = {
   "org": () => V("applyingFor") === "org",
-  "bpl": () => V("bpl") === "yes",
   "perm": () => !V("sameAddr"),
   "commUP": () => V("comm.state") === "Uttar Pradesh",
   "commOther": () => V("comm.state") !== "Uttar Pradesh",
   "permUP": () => V("perm.state") === "Uttar Pradesh",
   "permOther": () => V("perm.state") !== "Uttar Pradesh",
   "deptOther": () => V("department") === "Other",
-  "paid": () => V("bpl") !== "yes",
-  "payLink": () => !!C.fee.paymentUrl,
-  "noPayLink": () => !C.fee.paymentUrl
 };
 function applyVisibility(){
   $$("[data-show]", form).forEach(el => {
@@ -62,8 +58,6 @@ const RULES = {
   aadhaar: v => { if (!v) return ""; const n = v.replace(/\s/g,""); if (!/^\d{12}$/.test(n)) return t("Aadhaar must be exactly 12 digits (or leave it blank).","आधार ठीक 12 अंकों का होना चाहिए (या खाली छोड़ें)।"); if (/^[01]/.test(n) || !verhoeff(n)) return t("This is not a valid Aadhaar number (checksum failed).","यह मान्य आधार संख्या नहीं है।"); return ""; },
   email: v => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v) ? "" : t("Enter a valid e-mail address.","मान्य ई-मेल पता लिखें।"),
   mobile: v => /^[6-9]\d{9}$/.test(v) ? "" : t("Enter a 10-digit Indian mobile number starting with 6–9.","6–9 से शुरू होने वाला 10 अंकों का मोबाइल नंबर लिखें।"),
-  bpl: v => v ? "" : t("Please select Yes or No.","कृपया हाँ या नहीं चुनें।"),
-  bplFile: v => v ? "" : t("Upload your BPL certificate (PDF, max 200 KB).","बीपीएल प्रमाणपत्र अपलोड करें (PDF, अधिकतम 200 KB)।"),
   house: v => v ? "" : t("Required.","आवश्यक।"),
   locality: v => v ? "" : t("Required.","आवश्यक।"),
   po: v => v ? "" : t("Required.","आवश्यक।"),
@@ -73,10 +67,9 @@ const RULES = {
   department: v => v ? "" : t("Select the department / section.","विभाग / अनुभाग चुनें।"),
   departmentOther: v => v.length >= 3 ? "" : t("Name the department / section.","विभाग / अनुभाग का नाम लिखें।"),
   subject: v => v.length < 5 ? t("Give a short subject (at least 5 characters).","संक्षिप्त विषय लिखें (कम से कम 5 अक्षर)।") : v.length > 150 ? t("Keep the subject under 150 characters.","विषय 150 अक्षरों से कम रखें।") : "",
-  info: v => v.length < 20 ? t("Describe the information you need (at least 20 characters).","आवश्यक सूचना का विवरण दें (कम से कम 20 अक्षर)।") : v.length > 3000 ? t("Maximum 3000 characters.","अधिकतम 3000 अक्षर।") : words(v) > 500 ? t("UP RTI Rules 2015, Rule 4(2)(c): a request must not exceed 500 words.","उ.प्र. आरटीआई नियमावली 2015, नियम 4(2)(ग): अनुरोध 500 शब्दों से अधिक नहीं होना चाहिए।") : "",
+  info: v => v.length < 20 ? t("Describe the information you need (at least 20 characters).","आवश्यक सूचना का विवरण दें (कम से कम 20 अक्षर)।") : v.length > 3000 ? t("Maximum 3000 characters.","अधिकतम 3000 अक्षर।") : "",
   mode: v => v ? "" : t("Choose how you want to receive the information.","सूचना प्राप्त करने का माध्यम चुनें।"),
-  "pay.ref": v => /^[A-Za-z0-9\/-]{6,30}$/.test(v) ? "" : t("Enter the receipt / DD / IPO / UTR number (6–30 letters or digits).","रसीद / डीडी / आईपीओ / यूटीआर संख्या लिखें (6–30 अक्षर या अंक)।"),
-  "pay.date": v => !v ? t("Enter the payment date.","भुगतान तिथि लिखें।") : v > today() ? t("Payment date cannot be in the future.","भुगतान तिथि भविष्य की नहीं हो सकती।") : "",
+  "pay.ref": v => /^[A-Za-z0-9\/-]{6,30}$/.test(v) ? "" : t("Enter the payment UTR / transaction ID (6–30 letters or digits).","भुगतान UTR / लेन-देन आईडी लिखें (6–30 अक्षर या अंक)।"),
   declare: v => v ? "" : t("Please accept the declaration.","कृपया घोषणा स्वीकार करें।")
 };
 function ruleFor(name){ if (RULES[name]) return RULES[name]; const k = name.split(".").pop(); return RULES[k === "districtUP" ? "district" : k]; }
@@ -123,24 +116,23 @@ function renderNav(){
   gate.style.color = ok ? "var(--ok)" : "";
 }
 function renderFee(){
-  const bpl = V("bpl") === "yes";
-  $$("[data-fee-amt]").forEach(el => { el.textContent = bpl ? t("Exempt","छूट") : "₹" + C.fee.amount; el.classList.toggle("exempt", bpl); });
-  $$("[data-fee-note]").forEach(el => el.textContent = bpl ? t("No fee for Below Poverty Line applicants – Section 7(5), RTI Act. Attach the BPL certificate.","गरीबी रेखा से नीचे के आवेदकों के लिए कोई शुल्क नहीं – धारा 7(5)। बीपीएल प्रमाणपत्र संलग्न करें।") : t("Application fee under Rule 5(1), UP RTI Rules 2015.","उ.प्र. आरटीआई नियमावली 2015 के नियम 5(1) के अंतर्गत आवेदन शुल्क।"));
+  $$("[data-fee-amt]").forEach(el => { el.textContent = C.fee.label || ("Rs " + C.fee.amount + "/-"); });
 }
 function renderCounter(){
   const v = V("info") || "", c = v.length, w = words(v);
   const el = $("#infoCounter"); if (!el) return;
   el.textContent = c + " / 3000 " + t("characters","अक्षर") + " · " + w + " / 500 " + t("words","शब्द");
-  el.className = "counter" + (c > 3000 || w > 500 ? " over" : (c > 2600 || w > 430) ? " warn" : "");
+  el.className = "counter" + (c > 3000 ? " over" : (c > 2600 || w > 500) ? " warn" : "");
   const m = $("#infoMeter i"); const pct = Math.min(100, Math.max(c/30, w/5));
-  m.style.width = pct + "%"; m.style.background = pct >= 100 ? "var(--err)" : pct > 86 ? "#d99a00" : "var(--ok)";
+  m.style.width = pct + "%"; m.style.background = c > 3000 ? "var(--err)" : (c > 2600 || w > 500) ? "#d99a00" : "var(--ok)";
+  if (w > 500) el.textContent += " · " + t("tip: keep within 500 words","सुझाव: 500 शब्दों के भीतर रखें");
   const s = $("#subjCounter"); if (s) s.textContent = (V("subject")||"").length + " / 150";
   const hn = $("#hindiNote"); if (hn) hn.hidden = !R.hasNonLatin(v + (V("subject")||"") + (V("name")||""));
 }
 const DEPT_LABEL = () => V("department") + (V("department") === "Other" && V("departmentOther") ? " – " + V("departmentOther") : "");
 function renderSummary(){
   const dl = $("#liveSummary"); if (!dl) return;
-  const rows = [[t("Applicant","आवेदक"), V("name")], [t("E-mail","ई-मेल"), V("email")], [t("Department","विभाग"), DEPT_LABEL()], [t("Subject","विषय"), V("subject")], [t("Mode","माध्यम"), V("mode") ? R.MODE[V("mode")] : ""], [t("Fee","शुल्क"), V("bpl") === "yes" ? t("Exempt (BPL)","छूट (बीपीएल)") : V("bpl") ? "₹" + C.fee.amount : ""]];
+  const rows = [[t("Applicant","आवेदक"), V("name")], [t("E-mail","ई-मेल"), V("email")], [t("Department","विभाग"), DEPT_LABEL()], [t("Subject","विषय"), V("subject")], [t("Mode","माध्यम"), V("mode") ? R.MODE[V("mode")] : ""], [t("Fee","शुल्क"), C.fee.label || ("Rs " + C.fee.amount + "/-")]];
   dl.innerHTML = rows.map(([k, v]) => "<dt>" + R.esc(k) + "</dt><dd>" + (v ? R.esc(v) : '<span class="muted">—</span>') + "</dd>").join("");
 }
 function addr(p){ return R.addrStr({ house:V(p+".house"), locality:V(p+".locality"), po:V(p+".po"), state:V(p+".state"), district: V(p+".state") === "Uttar Pradesh" ? V(p+".districtUP") : V(p+".district"), pin:V(p+".pin") }); }
@@ -154,7 +146,6 @@ function renderReview(){
       row(t("Nationality","राष्ट्रीयता"), V("nationality")), row(t("Name","नाम"), V("name")),
       row("Aadhaar", V("aadhaar") ? "XXXX XXXX " + V("aadhaar").replace(/\s/g,"").slice(-4) : t("Not provided (optional)","नहीं दिया (वैकल्पिक)")),
       row(t("E-mail","ई-मेल"), V("email")), row(t("Mobile","मोबाइल"), V("mobile") ? "+91 " + V("mobile") : ""),
-      row(t("BPL","बीपीएल"), V("bpl") === "yes" ? t("Yes","हाँ") + " – " + (V("bplFile") || "") : V("bpl") === "no" ? t("No","नहीं") : ""),
       row(t("Communication address","पत्राचार का पता"), addr("comm")),
       row(t("Permanent address","स्थायी पता"), V("sameAddr") ? t("Same as communication address","पत्राचार के पते के समान") : addr("perm"))]) +
     sec(2, t("Step 2 · RTI details","चरण 2 · आरटीआई विवरण"), [
@@ -246,9 +237,6 @@ if (draft && draft.data) {
 $("#clearForm").addEventListener("click", () => { if (!confirm(t("Clear all entered data and the saved draft?","सभी दर्ज जानकारी और सहेजा ड्राफ़्ट हटाएँ?"))) return; form.reset(); state.files = {}; state.fileErr = {}; state.touched.clear(); state.maxStep = 1; R.Store.clearDraft(); $$(".file-ok", form).forEach(e => e.textContent = ""); if (pill) pill.classList.remove("show"); goStep(1); });
 
 /* ---------- payment block ---------- */
-if (C.fee.paymentUrl) { const a = $("#payLink"); a.href = C.fee.paymentUrl; }
-$("#feeNote").textContent = C.fee.note + (C.fee.payableTo ? " " + t("Payable to: ","देय: ") + C.fee.payableTo + "." : "");
-form.querySelector('[name="pay.date"]').max = today();
 
 /* ---------- submit ---------- */
 form.addEventListener("submit", async e => {
@@ -259,9 +247,9 @@ form.addEventListener("submit", async e => {
   const D = state.data, a = p => ({ house:D[p+".house"], locality:D[p+".locality"], po:D[p+".po"], state:D[p+".state"], district: D[p+".state"] === "Uttar Pradesh" ? D[p+".districtUP"] : D[p+".district"], pin:D[p+".pin"] });
   const app = {
     ref: R.makeRef(C.referencePrefix), submittedAt: new Date().toISOString(), version: 1,
-    p: { applyingFor:D.applyingFor, orgName: D.applyingFor === "org" ? D.orgName : "", nationality:"Indian", name:D.name, aadhaar:(D.aadhaar||"").replace(/\s/g,""), email:D.email, mobile:D.mobile, bpl:D.bpl, bplFile: D.bpl === "yes" ? (state.files.bplFile||{}).name : "", comm:a("comm"), sameAddr:!!D.sameAddr, perm: D.sameAddr ? a("comm") : a("perm") },
+    p: { applyingFor:D.applyingFor, orgName: D.applyingFor === "org" ? D.orgName : "", nationality:"Indian", name:D.name, aadhaar:(D.aadhaar||"").replace(/\s/g,""), email:D.email, mobile:D.mobile, comm:a("comm"), sameAddr:!!D.sameAddr, perm: D.sameAddr ? a("comm") : a("perm") },
     r: { department:D.department, departmentOther: D.department === "Other" ? D.departmentOther : "", subject:D.subject, info:D.info, period:D.period, mode:D.mode, docFile:(state.files.docFile||{}).name || "" },
-    pay: D.bpl === "yes" ? { exempt:true } : { ref:D["pay.ref"], date:D["pay.date"] }
+    pay: { ref:D["pay.ref"] }
   };
   try {
     const doc = await R.buildApplicationPdf(app);
@@ -278,6 +266,7 @@ function showAck(app, doc){
   $("#ackEmail").textContent = R.pioEmail();
   const dl = () => doc.save(R.pdfName(app.ref));
   $("#ackDownload").onclick = dl;
+  try { dl(); $("#ackAuto").hidden = false; } catch (e) { console.warn("auto-download", e); }
   $("#ackMail").href = R.mailto(R.pioEmail(), "RTI Application " + app.ref + " – " + app.r.subject, R.appMailBody(app));
   $("#ackTrack").href = "track.html?ref=" + encodeURIComponent(app.ref);
   $("#ackPrint").onclick = () => window.open(doc.output("bloburl"), "_blank");

@@ -12,7 +12,6 @@ const touched = new Set(), btn = $("#verSubmit");
 const F = n => form.querySelector('[name="' + n + '"]');
 const val = n => { const els = $$('[name="' + n + '"]', form); if (!els.length) return ""; if (els[0].type === "radio") { const c = els.find(e => e.checked); return c ? c.value : ""; } if (els[0].type === "checkbox") return els[0].checked; return els[0].value.trim(); };
 const thisYear = new Date().getFullYear(), today = () => new Date().toISOString().slice(0,10);
-F("payDate").max = today();
 const RULES = {
   name: v => v.length >= 3 ? "" : t("Enter the student's full name.","छात्र का पूरा नाम लिखें।"),
   roll: v => /^[A-Za-z0-9\/-]{3,25}$/.test(v) ? "" : t("Enter the enrolment / roll number.","नामांकन / अनुक्रमांक लिखें।"),
@@ -21,10 +20,7 @@ const RULES = {
   docType: v => v ? "" : t("Select the document type.","दस्तावेज़ का प्रकार चुनें।"),
   purpose: v => v ? "" : t("Select the purpose.","उद्देश्य चुनें।"),
   email: v => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v) ? "" : t("Enter a valid e-mail for the reply.","उत्तर हेतु मान्य ई-मेल लिखें।"),
-  payMode: v => v ? "" : t("Select bank transfer or demand draft.","बैंक ट्रांसफ़र या डिमांड ड्राफ़्ट चुनें।"),
-  payRef: v => /^[A-Za-z0-9\/-]{6,30}$/.test(v) ? "" : t("Enter the UTR / DD number (6–30 letters or digits).","यूटीआर / डीडी संख्या लिखें (6–30 अक्षर या अंक)।"),
-  payDate: v => !v ? t("Enter the payment date.","भुगतान तिथि लिखें।") : v > today() ? t("Date cannot be in the future.","तिथि भविष्य की नहीं हो सकती।") : "",
-  amount: v => !/^\d+(\.\d{1,2})?$/.test(v) ? t("Enter the amount paid.","भुगतान की गई राशि लिखें।") : +v < FEE ? t("The verification fee is Rs. 390/-.","सत्यापन शुल्क ₹390/- है।") : "",
+  payRef: v => /^[A-Za-z0-9\/-]{6,30}$/.test(v) ? "" : t("Enter the payment UTR / transaction ID (6–30 letters or digits).","भुगतान UTR / लेन-देन आईडी लिखें (6–30 अक्षर या अंक)।"),
   declare: v => v ? "" : t("Please confirm.","कृपया पुष्टि करें।")
 };
 function recipients(){ return val("purpose") === "wes" ? WES : [REG]; }
@@ -41,8 +37,6 @@ function render(){
   $("#verGate").textContent = errs ? t(errs + " field(s) still need attention.", errs + " फ़ील्ड पर ध्यान दें।") : t("Ready to generate your request.","अनुरोध तैयार करने के लिए सब ठीक है।");
   $("#verTo").textContent = recipients().join(", ");
   $("#verWesNote").hidden = val("purpose") !== "wes";
-  $("#verDDNote").hidden = val("payMode") !== "dd";
-  $("#verBankNote").hidden = val("payMode") !== "bank";
 }
 form.addEventListener("input", e => { if (e.target.name === "year") e.target.value = e.target.value.replace(/\D/g,"").slice(0,4); if (e.target.name) touched.add(e.target.name); render(); });
 form.addEventListener("change", e => { if (e.target.name) touched.add(e.target.name); render(); });
@@ -55,11 +49,10 @@ async function buildPdf(v){
   P.h2("1. Student and document");
   P.kv([["Student name", v.name], ["Enrolment / Roll no.", v.roll], ["Course", v.course], ["Year", v.year], ["Document type", DOCS[v.docType]], ["Purpose", v.purpose === "wes" ? "WES (World Education Services)" : "General verification"], ["Reply e-mail", v.email]]);
   P.h2("2. Verification fee");
-  P.kv([["Mode", v.payMode === "dd" ? "Demand draft" : "Bank transfer"], [v.payMode === "dd" ? "DD number" : "UTR / transaction ref.", v.payRef], ["Date", R.fmtDate(v.payDate)], ["Amount", "Rs. " + v.amount + "/-"],
-    ["Payable to", v.payMode === "dd" ? "Finance Officer, Ch Charan Singh University, payable at Meerut" : "CCS University, Meerut - SB A/C 20195822291 - IFSC IDIB000M690 - Indian Bank, Meerut University, Meerut"]]);
+  P.kv([["Verification fee", "Rs. 390/-"], ["UTR / Transaction ID", v.payRef], ["Paid to", "CCS University, Meerut - Main, SB A/C 20195822291 - IFSC IDIB000M690 - Indian Bank, Meerut University, Meerut"]]);
   P.h2("3. Where to send");
   if (v.purpose === "wes") P.p("WES: e-mail the transcript, degree and academic records request form to vigilance@ccsuniversity.ac and ccsu.vigilance@ccsuniversity.ac. Electronic transmission is the preferred method of receiving documents from CCSU.");
-  else { P.p("Send hard copies of the attested documents to: The Registrar, CCS University, Meerut-250004, Uttar Pradesh." + (v.payMode === "dd" ? " Send the DD along with the documents." : ""));
+  else { P.p("Send hard copies of the attested documents to: The Registrar, CCS University, Meerut-250004, Uttar Pradesh.");
     P.p("E-mail degree and marksheet requests to registrar@ccsuniversity.ac."); }
   P.p("Share the payment details along with the documents to be verified.", { size: 9 });
   P.ensure(20); P.y += 8;
@@ -69,7 +62,7 @@ async function buildPdf(v){
 function mailBody(v){
   return "To,\n" + (v.purpose === "wes" ? "The Vigilance Cell" : "The Registrar") + ",\nChaudhary Charan Singh University, Meerut\n\nSub: " + (v.purpose === "wes" ? "WES – request for transcript / degree / academic records" : "Verification of " + DOCS[v.docType]) + " – " + v.name + "\n\n" +
     "Request ref.: " + v.ref + "\nStudent name: " + v.name + "\nEnrolment/Roll no.: " + v.roll + "\nCourse: " + v.course + "\nYear: " + v.year + "\nDocument: " + DOCS[v.docType] + "\nPurpose: " + (v.purpose === "wes" ? "WES" : "General") +
-    "\n\nVerification fee: Rs. " + v.amount + "/- by " + (v.payMode === "dd" ? "demand draft no. " : "bank transfer, UTR ") + v.payRef + " dated " + R.fmtDate(v.payDate) +
+    "\n\nVerification fee: Rs. 390/- - UTR / Transaction ID: " + v.payRef +
     "\n\nThe documents to be verified" + (v.purpose === "wes" ? " and the WES request form are" : " are") + " attached, along with the request summary PDF (" + R.pdfName(v.ref) + ").\n\nRegards,\n" + v.name + "\n" + v.email;
 }
 form.addEventListener("submit", async e => {
@@ -84,7 +77,7 @@ form.addEventListener("submit", async e => {
   $("#verMailTo").textContent = recipients().join(", ");
   window.__lastPdf = doc; renderList(); ack.querySelector("h2").focus(); ack.scrollIntoView({ behavior: "smooth" });
 });
-$("#verNew").addEventListener("click", () => { form.reset(); touched.clear(); F("amount").value = FEE; form.hidden = false; $("#verAck").hidden = true; render(); });
+$("#verNew").addEventListener("click", () => { form.reset(); touched.clear(); form.hidden = false; $("#verAck").hidden = true; render(); });
 function renderList(){
   const list = load(), box = $("#verList"); $("#verCount").textContent = list.length;
   box.innerHTML = list.length ? '<table class="tbl responsive"><thead><tr><th>' + t("Reference","संदर्भ") + '</th><th>' + t("Student","छात्र") + '</th><th>' + t("Document","दस्तावेज़") + '</th><th>' + t("Actions","कार्य") + '</th></tr></thead><tbody>' +
