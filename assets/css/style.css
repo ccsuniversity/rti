@@ -202,3 +202,7 @@ footer.site .part-of{margin-top:12px;color:var(--gold)}footer.site .part-of a{co
 .bank-tbl{max-width:640px;margin:10px 0}.pay-instr{background:#fff8e1;border-left:5px solid var(--gold-d);padding:10px 14px;border-radius:6px;margin:10px 0}
 
 .btn.big-dl{font-size:1.2rem;padding:16px 32px;box-shadow:0 6px 18px rgba(217,169,42,.45);border:2px solid var(--navy)}
+
+.f-credit{background:var(--navy-dd);color:#b9c3ea;font-size:.78rem;text-align:center;border-top:1px solid rgba(244,199,81,.25)}
+.f-credit .container{padding-top:10px;padding-bottom:2px}
+.f-credit a{color:var(--gold);text-decoration:underline}

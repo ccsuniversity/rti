@@ -61,3 +61,7 @@ The header seal and university name, the **Main Website / मुख्य वे
 
 ---
 © 2026 Chaudhary Charan Singh University, Meerut · Ramgarhi, Meerut, Uttar Pradesh 250004 · [registrar@ccsuniversity.ac](mailto:registrar@ccsuniversity.ac)
+
+---
+
+Developed and maintained by: The Department of Computer Science & Engineering (CSE) at [Sir Chhotu Ram Institute of Engineering & Technology (SCRIET)](https://ccsuscriet.com/), a constituent engineering institute of Chaudhary Charan Singh University (CCSU), Meerut.
