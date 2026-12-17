@@ -256,3 +256,56 @@ footer.site .part-of{margin-top:12px;color:var(--gold)}footer.site .part-of a{co
 #upTotal { margin: .6rem 0 0; color: var(--muted, #555); }
 #upTotal.over { color: #b00020; font-weight: 600; }
 #verUploads input[type=file] { max-width: 100%; }
+
+/* ---- journey extras: progress bar, before-you-start, email step, previews ---- */
+.progress-strip{position:sticky;top:var(--navh,56px);z-index:45;background:linear-gradient(90deg,#0f1f5c,#14297A);color:#fff;border-bottom:3px solid var(--gold);box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.progress-strip .container{display:flex;align-items:center;gap:14px;padding-top:8px;padding-bottom:8px;flex-wrap:wrap}
+.ps-text{flex:1 1 260px;font-size:.95rem}
+.ps-text b{color:var(--gold)}
+.ps-next{color:#fff;opacity:.95}
+.ps-track{position:relative;flex:1 1 220px;height:18px;background:rgba(255,255,255,.18);border-radius:20px;overflow:hidden;border:1px solid rgba(244,199,81,.6)}
+.ps-fill{height:100%;width:0;background:linear-gradient(90deg,#f4c751,#ffe08a);transition:width .35s ease}
+.ps-pct{position:absolute;right:8px;top:50%;transform:translateY(-50%);font-size:.72rem;font-weight:800;color:#fff;text-shadow:0 0 3px #000}
+.progress-strip.complete .ps-fill{background:linear-gradient(90deg,#2e9e5b,#6fd08f)}
+.ps-go{background:var(--gold);border-color:var(--gold);color:#14297A}
+.before-card{border-left:6px solid var(--gold);margin-bottom:18px}
+.before-card.started{opacity:.92}
+.before-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.before-time{background:#eef3ff;color:#14297A;border-radius:20px;padding:3px 12px;font-weight:700;font-size:.85rem}
+.before-list{margin:6px 0 12px 18px;padding:0}.before-list li{margin:4px 0}
+.ack-extras{display:flex;flex-direction:column;align-items:center;gap:8px;margin:10px 0}
+.qr-wrap{display:flex;flex-direction:column;align-items:center;gap:2px}
+canvas.qr{width:120px;height:120px;border:2px solid #14297A;border-radius:6px;background:#fff}
+.email-step{border:2px solid var(--gold);background:#fffaf0;border-radius:12px;padding:16px 18px;margin:16px 0;text-align:left}
+.email-step.done{border-color:#2e9e5b;background:#f1fbf4}
+.es-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.es-head h3{color:#14297A}
+.es-badge{font-weight:800;font-size:.8rem;border-radius:20px;padding:3px 10px;background:#f4c751;color:#14297A}
+.email-step.done .es-badge{background:#2e9e5b;color:#fff}
+.es-action{color:#8B1E2D}
+.es-details{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:8px 0;font-size:.92rem}
+.es-details dt{font-weight:700;color:#5b6475}.es-details dd{margin:0;word-break:break-all}
+.es-check{margin:4px 0 10px 4px;padding:0;list-style:none}.es-check li{margin:3px 0}
+.es-confirm{display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-weight:600}
+.es-confirm input:disabled+span{opacity:.6}
+.sub-status.es-req{background:#fde8ea;color:#8B1E2D;border:1px solid #e7a9b1}
+.es-title-badge{text-align:center;margin:6px 0}
+.es-chip-wrap{margin-top:4px}
+.upload-preview{display:flex;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap}
+img.thumb,.thumb.pdf{width:56px;height:56px;object-fit:cover;border:1px solid #c9d1e3;border-radius:6px;background:#fff}
+.thumb.pdf{display:inline-flex;align-items:center;justify-content:center;font-weight:800;color:#8B1E2D;background:#fde8ea}
+.file-chip img.thumb{width:40px;height:40px;margin-right:6px}
+.upload-note{margin-top:4px}
+.err-text{color:#8B1E2D}.ok-text{color:#1f7a43}
+@media (max-width:640px){.progress-strip .container{gap:6px}.ps-text{font-size:.85rem;flex-basis:100%}.ps-track{flex-basis:70%}.email-step{padding:12px}}
+@media print{
+ body.print-ack .progress-strip,body.print-ack .before-card,body.print-ack .ack-tools,body.print-ack .email-step .btn-row,body.print-ack .hero,body.print-ack aside,body.print-ack .skip{display:none!important}
+ body.print-ack main .card:not(.ack){display:none!important}
+ body.print-ack .email-step{border:1px solid #999;background:#fff}
+ .ack{box-shadow:none!important}
+}
+/* keep upload chips the same height before and after the image thumbnail is inserted, so the layout never jumps between mousedown and mouseup */
+.file-chip{min-height:56px;box-sizing:border-box}
+.upload-list,.file-chip img.thumb{flex-shrink:0}
+html{scroll-padding-top:calc(var(--navh,56px) + 70px)}
+input,select,textarea,button{scroll-margin-top:calc(var(--navh,56px) + 70px);scroll-margin-bottom:24px}
