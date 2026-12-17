@@ -72,13 +72,14 @@ function panel(box, kind){
   }[kind];
   const what = t(names[0], names[1]);
   const api = {
-    state: "draft",
+    state: "draft", lastRes: null,
     sending(){
       api.state = "sending";
       box.hidden = false; box.className = "online-box sending";
       box.innerHTML = '<span class="spinner" aria-hidden="true"></span><span>' + t("Sending " + names[0].toLowerCase() + " to the University…", "विश्वविद्यालय को भेजा जा रहा है…") + '</span>';
     },
     done(res){
+      api.lastRes = res;
       if (res && res.ok) {
         api.state = "online";
         box.className = "online-box ok";
@@ -101,6 +102,12 @@ function panel(box, kind){
       box.innerHTML = t("Draft email only: online submission is switched off. Please use the Email button and attach the PDF.", "केवल ई-मेल ड्राफ़्ट: ऑनलाइन जमा बंद है। कृपया ई-मेल बटन से PDF संलग्न कर भेजें।");
     }
   };
+  document.addEventListener("langchange", () => {
+    if (box.hidden) return;
+    if (api.state === "sending") api.sending();
+    else if (api.state === "draft") api.draftOnly();
+    else if (api.lastRes) { const rr = api.onRetry; api.done(api.lastRes); api.onRetry = rr; const b = box.querySelector(".online-retry"); if (b && rr) b.onclick = rr; }
+  });
   return api;
 }
 
