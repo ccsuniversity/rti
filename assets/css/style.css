@@ -248,3 +248,11 @@ footer.site .part-of{margin-top:12px;color:var(--gold)}footer.site .part-of a{co
 .result-card.invalid{background:#fdecea;border-color:#b3261e;color:#7a1a15}
 .result-card.invalid .rc-icon{background:#b3261e}
 .result-card code{background:rgba(255,255,255,.7);padding:1px 5px;border-radius:4px}
+/* verification uploads */
+.file-list { display: flex; flex-direction: column; gap: .4rem; margin-top: .45rem; }
+.file-chip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .45rem .7rem; border: 1px solid #cfe3d4; background: #f1f8f3; border-radius: 8px; font-size: .92rem; word-break: break-word; }
+.file-chip > span { flex: 1 1 12rem; min-width: 0; }
+.file-remove { flex: 0 0 auto; }
+#upTotal { margin: .6rem 0 0; color: var(--muted, #555); }
+#upTotal.over { color: #b00020; font-weight: 600; }
+#verUploads input[type=file] { max-width: 100%; }
