@@ -69,6 +69,7 @@ form.addEventListener("submit", async e => {
   const doc = await R.buildAppealPdf(ap);
   ap.online = R.online && R.online.enabled() ? "sending" : "draft";
   R.Store.saveAppeal(ap);
+  apSubmitted = true; clearAppealDraft(); R.drafts.LastAck.set("appeal", ap.ref);
   form.hidden = true; const ack = $("#appealAck"); ack.hidden = false;
   $("#apRef").textContent = ap.ref;
   try { doc.save(R.pdfName(ap.ref)); } catch (e) { console.warn("auto-download", e); }
@@ -101,7 +102,69 @@ async function sendOnline(ap, doc){
   $("#apMail").classList.toggle("gold", !res.ok); $("#apMail").classList.toggle("ghost", !!res.ok);
 }
 if (R.online && R.online.enabled()) btn.innerHTML = '<span class="en">Submit First Appeal online</span><span class="hi" lang="hi">प्रथम अपील ऑनलाइन जमा करें</span>';
+/* ---------- refresh-proof draft ---------- */
+const DF = R.drafts, ADK = "ccsu_rti_appeal_draft_v1";
+let apSubmitted = false, apDirty = false, apSaveT = null;
+const apPill = document.createElement("p"); apPill.className = "saved-pill"; apPill.id = "appealSavedPill"; apPill.setAttribute("aria-live", "polite");
+btn.closest(".btn-row").insertAdjacentElement("afterend", apPill);
+function appealData(){ const d = {}; $$("[name]", form).forEach(el => { d[el.name] = el.type === "checkbox" ? el.checked : el.value; }); return d; }
+function saveAppealDraft(){
+  if (apSubmitted) return;
+  const d = appealData(); if (!Object.values(d).some(v => v && v !== false)) return;
+  try { localStorage.setItem(ADK, JSON.stringify({ data: d, pick: sel.value, savedAt: Date.now() })); } catch (e) {}
+  DF.savedPill(apPill);
+}
+function clearAppealDraft(){ clearTimeout(apSaveT); try { localStorage.removeItem(ADK); } catch (e) {} apPill.classList.remove("show"); }
+function scheduleAppealSave(){ apDirty = true; clearTimeout(apSaveT); apSaveT = setTimeout(saveAppealDraft, 400); }
+form.addEventListener("input", scheduleAppealSave); form.addEventListener("change", scheduleAppealSave); sel.addEventListener("change", scheduleAppealSave);
+window.addEventListener("pagehide", () => { if (apDirty && !apSubmitted) saveAppealDraft(); });
+DF.guardUnload(() => apDirty && !apSubmitted);
+function freshAppeal(){
+  form.reset(); touched.clear(); sel.value = ""; $("#prefillInfo").hidden = true; clearAppealDraft(); apDirty = false;
+  const b = $("#restoredBanner"); if (b) b.hidden = true; render();
+}
+async function showAppealAck(ap, restored){
+  const doc = await R.buildAppealPdf(ap);
+  form.hidden = true; const ack = $("#appealAck"); ack.hidden = false;
+  $("#apRef").textContent = ap.ref;
+  $("#apDownload").onclick = () => doc.save(R.pdfName(ap.ref));
+  $("#apMail").href = R.mailto(R.faaEmail(), "First Appeal " + ap.ref + " (RTI " + ap.appRef + ")", R.appealMailBody(ap));
+  if (restored && $("#apOnline") && R.online) {
+    const st = (R.Store.appeals().find(x => x.ref === ap.ref) || ap).online;
+    if (!apOnline) apOnline = R.online.panel(box0(), "appeal");
+    if (st === "online") { apOnline.done({ ok: true }); $("#apMail").classList.remove("gold"); $("#apMail").classList.add("ghost"); }
+    else if (st === "failed" || st === "sending") { apOnline.onRetry = () => sendOnline(ap, doc); apOnline.done({ ok: false }); }
+    else if (st === "draft") apOnline.draftOnly();
+  }
+  window.__lastPdf = doc;
+  return doc;
+}
+function box0(){ return $("#apOnline"); }
+const apNew = document.createElement("button"); apNew.type = "button"; apNew.className = "btn ghost"; apNew.id = "apNew";
+apNew.innerHTML = '＋ <span class="en">New appeal</span><span class="hi" lang="hi">नई अपील</span>';
+$("#appealAck .btn-row").appendChild(apNew);
+apNew.addEventListener("click", () => { R.drafts.LastAck.clear("appeal"); location.href = "appeal.html"; });
+
 document.addEventListener("langchange", render);
-const q = new URLSearchParams(location.search).get("ref"); if (q) prefill(q);
-render();
+const q = new URLSearchParams(location.search).get("ref");
+(async () => {
+  const lastRef = DF.LastAck.get("appeal");
+  const lastAp = lastRef && R.Store.appeals().find(x => x.ref === lastRef);
+  if (lastAp) { apSubmitted = true; await showAppealAck(lastAp, true); render(); return; }
+  if (lastRef) DF.LastAck.clear("appeal");
+  if (q) prefill(q);
+  let d = null; try { d = JSON.parse(localStorage.getItem(ADK) || "null"); } catch (e) {}
+  if (d && d.data && !q) {
+    Object.entries(d.data).forEach(([k, v]) => { const el = F(k); if (!el) return; if (el.type === "checkbox") el.checked = !!v; else el.value = v; if (v) touched.add(k); });
+    if (d.pick) sel.value = d.pick;
+    apDirty = true;
+    const b = document.createElement("div"); form.parentNode.insertBefore(b, form);
+    DF.banner(b, freshAppeal);
+    if (d.savedAt) DF.savedPill(apPill, d.savedAt);
+  } else if (d && d.data && q) {
+    // opened for a specific application: keep that prefill, but restore other typed fields if the draft is for the same application
+    if (d.data.appRef === q) Object.entries(d.data).forEach(([k, v]) => { const el = F(k); if (!el || ["appRef","name","email","mobile","address","appDate","subject"].includes(k)) return; if (el.type === "checkbox") el.checked = !!v; else el.value = v; });
+  }
+  render();
+})();
 })();

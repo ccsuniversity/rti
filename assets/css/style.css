@@ -218,3 +218,33 @@ footer.site .part-of{margin-top:12px;color:var(--gold)}footer.site .part-of a{co
 .sub-status.sub-online{background:#e8f6ec;border-color:#2e8b4f;color:#1d5e34}
 .sub-status.sub-failed{background:#fdecea;border-color:#b3261e;color:#7a1a15}
 .sub-status.sub-draft{background:#fff8e1;border-color:var(--gold-d);color:#6b4e00}
+
+.linklike{background:none;border:0;padding:0;color:var(--navy);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
+.restored-file{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.btn.file-remove{padding:2px 8px;font-size:.75rem}
+.empty-cta{padding:34px 20px;border:1px dashed #c8d4fb;border-radius:10px;background:#f8faff}
+.empty-cta .empty-ico{font-size:2.2rem;line-height:1;margin-bottom:8px}
+.empty-cta h3{margin:0 0 6px;color:var(--navy)}
+.empty-cta p{margin:0 0 14px}
+.empty-cta.small-empty{padding:18px}
+.result-card{display:flex;gap:14px;align-items:flex-start;padding:16px 18px;border-radius:10px;border:1px solid;animation:fadeIn .3s}
+.result-card h3{margin:0 0 8px;font-size:1.05rem}
+.result-card .rc-icon{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;font-size:1.2rem}
+.result-card.sent{background:#e8f6ec;border-color:#2e8b4f;color:#1d5e34}
+.result-card.sent .rc-icon{background:#2e8b4f}
+.result-card.invalid{background:#fdecea;border-color:#b3261e;color:#7a1a15}
+.result-card.invalid .rc-icon{background:#b3261e}
+.result-card code{background:rgba(255,255,255,.7);padding:1px 5px;border-radius:4px}
+.empty-cta{padding:34px 20px;border:1px dashed #c8d4fb;border-radius:10px;background:#f8faff}
+.empty-cta .empty-ico{font-size:2.2rem;line-height:1;margin-bottom:8px}
+.empty-cta h3{margin:0 0 6px;color:var(--navy)}
+.empty-cta p{margin:0 0 14px}
+.empty-cta.small-empty{padding:18px}
+.result-card{display:flex;gap:14px;align-items:flex-start;padding:16px 18px;border-radius:10px;border:1px solid;animation:fadeIn .3s}
+.result-card h3{margin:0 0 8px;font-size:1.05rem}
+.result-card .rc-icon{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;font-size:1.2rem}
+.result-card.sent{background:#e8f6ec;border-color:#2e8b4f;color:#1d5e34}
+.result-card.sent .rc-icon{background:#2e8b4f}
+.result-card.invalid{background:#fdecea;border-color:#b3261e;color:#7a1a15}
+.result-card.invalid .rc-icon{background:#b3261e}
+.result-card code{background:rgba(255,255,255,.7);padding:1px 5px;border-radius:4px}

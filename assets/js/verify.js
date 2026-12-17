@@ -72,6 +72,7 @@ form.addEventListener("submit", async e => {
   const doc = await buildPdf(v);
   v.online = R.online && R.online.enabled() ? "sending" : "draft";
   const all = load(); all.unshift(v); saveAll(all);
+  verSubmitted = true; clearVerDraft(); R.drafts.LastAck.set("verify", v.ref);
   form.hidden = true; const ack = $("#verAck"); ack.hidden = false;
   $("#verRef").textContent = v.ref;
   try { doc.save(R.pdfName(v.ref)); } catch (e) { console.warn("auto-download", e); }
@@ -81,12 +82,12 @@ form.addEventListener("submit", async e => {
   $("#verMailTo").textContent = recipients().join(", ");
   window.__lastPdf = doc; renderList(); ack.querySelector("h2").focus(); ack.scrollIntoView({ behavior: "smooth" });
 });
-$("#verNew").addEventListener("click", () => { if ($("#verOnline")) $("#verOnline").hidden = true; form.reset(); touched.clear(); form.hidden = false; $("#verAck").hidden = true; render(); });
+$("#verNew").addEventListener("click", () => { R.drafts.LastAck.clear("verify"); if ($("#verOnline")) $("#verOnline").hidden = true; form.reset(); touched.clear(); form.hidden = false; $("#verAck").hidden = true; verSubmitted = false; verDirty = false; render(); });
 function renderList(){
   const list = load(), box = $("#verList"); $("#verCount").textContent = list.length;
   box.innerHTML = list.length ? '<table class="tbl responsive"><thead><tr><th>' + t("Reference","संदर्भ") + '</th><th>' + t("Student","छात्र") + '</th><th>' + t("Document","दस्तावेज़") + '</th><th>' + t("Actions","कार्य") + '</th></tr></thead><tbody>' +
     list.map(v => '<tr><td data-th="Ref"><b>' + R.esc(v.ref) + '</b><br><span class="small muted">' + R.fmtDate(v.createdAt) + '</span></td><td data-th="' + t("Student","छात्र") + '">' + R.esc(v.name) + '</td><td data-th="' + t("Document","दस्तावेज़") + '">' + DOCS[v.docType] + (v.purpose === "wes" ? " · WES" : "") + '<br>' + (R.online ? R.online.badge(v.online) : "") + '</td><td data-th=""><div class="btn-row"><button class="btn sm ghost" data-vdl="' + R.esc(v.ref) + '">PDF</button><a class="btn sm ghost" href="' + R.mailto(v.purpose === "wes" ? WES.join(",") : REG, "Document verification " + v.ref + " – " + v.name, mailBody(v)) + '">' + t("Email","ई-मेल") + '</a><button class="btn sm maroon" data-vdel="' + R.esc(v.ref) + '">' + t("Delete","हटाएँ") + '</button></div></td></tr>').join("") + '</tbody></table>'
-    : '<div class="empty">' + t("No verification requests saved in this browser yet.","इस ब्राउज़र में अभी कोई सत्यापन अनुरोध सहेजा नहीं है।") + '</div>';
+    : '<div class="empty empty-cta"><div class="empty-ico" aria-hidden="true">🎓</div><h3>' + t("No verification requests yet.","अभी कोई सत्यापन अनुरोध नहीं।") + '</h3><p>' + t("Your verification requests on this device will appear here.","इस डिवाइस पर आपके सत्यापन अनुरोध यहाँ दिखेंगे।") + '</p><a class="btn gold" href="#verForm">' + t("Submit your first verification request →","अपना पहला सत्यापन अनुरोध जमा करें →") + '</a></div>';
 }
 document.addEventListener("click", async e => {
   const b = e.target.closest("[data-vdl],[data-vdel],[data-copy]"); if (!b) return;
@@ -118,5 +119,61 @@ async function sendOnline(v, doc){
   $("#verMail").classList.toggle("gold", !res.ok); $("#verMail").classList.toggle("ghost", !!res.ok);
 }
 if (R.online && R.online.enabled()) btn.innerHTML = '<span class="en">Submit verification request online</span><span class="hi" lang="hi">सत्यापन अनुरोध ऑनलाइन जमा करें</span>';
-render(); renderList();
+/* ---------- refresh-proof draft ---------- */
+const DF = R.drafts, VDK = "ccsu_rti_verif_draft_v1";
+let verSubmitted = false, verDirty = false, verSaveT = null;
+const verPill = document.createElement("p"); verPill.className = "saved-pill"; verPill.id = "verSavedPill"; verPill.setAttribute("aria-live", "polite");
+btn.closest(".btn-row").insertAdjacentElement("afterend", verPill);
+function verData(){ const d = {}; Object.keys(RULES).forEach(n => d[n] = val(n)); return d; }
+function saveVerDraft(){
+  if (verSubmitted) return;
+  const d = verData(); if (!Object.values(d).some(v => v && v !== false)) return;
+  try { localStorage.setItem(VDK, JSON.stringify({ data: d, savedAt: Date.now() })); } catch (e) {}
+  DF.savedPill(verPill);
+}
+function clearVerDraft(){ clearTimeout(verSaveT); try { localStorage.removeItem(VDK); } catch (e) {} verPill.classList.remove("show"); }
+function scheduleVerSave(){ verDirty = true; clearTimeout(verSaveT); verSaveT = setTimeout(saveVerDraft, 400); }
+form.addEventListener("input", scheduleVerSave); form.addEventListener("change", scheduleVerSave);
+window.addEventListener("pagehide", () => { if (verDirty && !verSubmitted) saveVerDraft(); });
+DF.guardUnload(() => verDirty && !verSubmitted);
+function freshVer(){ form.reset(); touched.clear(); clearVerDraft(); verDirty = false; const b = $("#restoredBanner"); if (b) b.hidden = true; render(); }
+async function showVerAck(v, restored){
+  const doc = await buildPdf(v);
+  form.hidden = true; const ack = $("#verAck"); ack.hidden = false;
+  $("#verRef").textContent = v.ref;
+  $("#verDownload").onclick = () => doc.save(R.pdfName(v.ref));
+  const to = v.purpose === "wes" ? WES : [REG];
+  $("#verMail").href = R.mailto(to.join(","), "Document verification " + v.ref + " – " + v.name, mailBody(v));
+  $("#verMailTo").textContent = to.join(", ");
+  if (restored && $("#verOnline") && R.online) {
+    const st = (load().find(x => x.ref === v.ref) || v).online;
+    if (!verOnline) verOnline = R.online.panel($("#verOnline"), "verify");
+    if (st === "online") { verOnline.done({ ok: true }); $("#verMail").classList.remove("gold"); $("#verMail").classList.add("ghost"); }
+    else if (st === "failed" || st === "sending") { verOnline.onRetry = () => sendOnline(v, doc); verOnline.done({ ok: false }); }
+    else if (st === "draft") verOnline.draftOnly();
+  }
+  window.__lastPdf = doc;
+}
+(async () => {
+  render(); renderList();
+  const lastRef = DF.LastAck.get("verify");
+  const lastV = lastRef && load().find(x => x.ref === lastRef);
+  if (lastV) { verSubmitted = true; await showVerAck(lastV, true); return; }
+  if (lastRef) DF.LastAck.clear("verify");
+  let d = null; try { d = JSON.parse(localStorage.getItem(VDK) || "null"); } catch (e) {}
+  if (d && d.data) {
+    Object.entries(d.data).forEach(([k, v]) => {
+      const els = $$('[name="' + k + '"]', form); if (!els.length) return;
+      if (els[0].type === "radio") els.forEach(e => e.checked = e.value === v);
+      else if (els[0].type === "checkbox") els[0].checked = !!v;
+      else els[0].value = v;
+      if (v) touched.add(k);
+    });
+    verDirty = true;
+    const b = document.createElement("div"); form.parentNode.insertBefore(b, form);
+    DF.banner(b, freshVer);
+    if (d.savedAt) DF.savedPill(verPill, d.savedAt);
+    render();
+  }
+})();
 })();

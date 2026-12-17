@@ -53,18 +53,18 @@
  <section>
   <div class="card"><h2><span class="en">Track Application</span><span class="hi" lang="hi">आवेदन की स्थिति</span></h2>
    <form id="trackForm" class="btn-row" role="search" style="align-items:flex-end">
-    <div class="field" style="flex:1;min-width:240px;margin:0"><label for="refInput"><span class="en">Reference number</span><span class="hi" lang="hi">संदर्भ संख्या</span></label><input id="refInput" type="text" placeholder="CCSU/RTI/2026/12171234" autocomplete="off" style="text-transform:uppercase"></div>
-    <button class="btn" type="submit"><span class="en">Track</span><span class="hi" lang="hi">स्थिति देखें</span></button>
+    <div class="field" style="flex:1;min-width:240px;margin:0"><label for="refInput"><span class="en">Reference number</span><span class="hi" lang="hi">संदर्भ संख्या</span></label><input id="refInput" type="text" placeholder="CCSU/RTI/2026/XXXXXXXX" autocomplete="off" style="text-transform:uppercase"></div>
+    <button class="btn" type="submit"><span class="en">Check by reference number</span><span class="hi" lang="hi">संदर्भ संख्या से जाँचें</span></button>
    </form>
    <div id="trackResult" style="margin-top:18px" aria-live="polite"></div>
   </div>
   <div class="card" style="margin-top:22px"><h2><span class="en">My Applications</span><span class="hi" lang="hi">मेरे आवेदन</span> (<span id="appCount">0</span>)</h2>
-   <p class="small muted"><span class="en">Saved only in this browser. View, download the PDF again, prepare an appeal, or delete.</span><span class="hi" lang="hi">केवल इसी ब्राउज़र में सहेजे गए। देखें, PDF दोबारा डाउनलोड करें, अपील तैयार करें या हटाएँ।</span></p>
+   <p class="small muted"><span class="en">Your applications on this device. View, download the PDF again, prepare an appeal, or delete.</span><span class="hi" lang="hi">इस डिवाइस पर आपके आवेदन। देखें, PDF दोबारा डाउनलोड करें, अपील तैयार करें या हटाएँ।</span></p>
    <div id="myApps"></div>
   </div>
  </section>
  <aside><div class="card cream"><h3 class="section-title"><span class="en">About status</span><span class="hi" lang="hi">स्थिति के बारे में</span></h3>
-  <p class="small"><span class="en">This is a static portal: it cannot see the University's internal records. Status and the countdown are worked out on your device from the date your application was generated.</span><span class="hi" lang="hi">यह एक स्थिर पोर्टल है: यह विश्वविद्यालय के आंतरिक अभिलेख नहीं देख सकता। स्थिति एवं उलटी गिनती आपके डिवाइस पर आवेदन की तिथि से गणना की जाती है।</span></p>
+  <p class="small"><span class="en">Your applications on this device. The countdown shows the days left in the 30-day reply period, counted from the date of your application.</span><span class="hi" lang="hi">यह एक स्थिर पोर्टल है: यह विश्वविद्यालय के आंतरिक अभिलेख नहीं देख सकता। स्थिति एवं उलटी गिनती आपके डिवाइस पर आवेदन की तिथि से गणना की जाती है।</span></p>
   <p class="small"><span class="en">Official acknowledgements, replies and fee intimations come from the University by e-mail or post.</span><span class="hi" lang="hi">आधिकारिक पावती, उत्तर एवं शुल्क सूचना विश्वविद्यालय से ई-मेल या डाक द्वारा आती है।</span></p>
   <p class="small mb0"><span class="en">Queries:</span><span class="hi" lang="hi">प्रश्न:</span> <a data-cfg-mail="pio" href="mailto:registrar@ccsuniversity.ac">registrar@ccsuniversity.ac</a></p></div></aside>
 </div>
@@ -89,6 +89,7 @@
 <script src="assets/js/config.js"></script>
 <script src="assets/js/common.js"></script>
 <script src="assets/js/submit.js"></script>
+<script src="assets/js/drafts.js"></script>
 <script src="assets/js/vendor/jspdf.umd.min.js"></script><script src="assets/js/track.js"></script>
 </body>
 </html>

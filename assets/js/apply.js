@@ -195,28 +195,31 @@ function copyComm(){ ["house","locality","po","state","district","districtUP","p
 state.fileErr = {};
 $$("input[type=file]", form).forEach(inp => inp.addEventListener("change", () => {
   const f = inp.files[0], max = +inp.dataset.maxKb, name = inp.name, ok = inp.closest(".field").querySelector(".file-ok");
-  state.touched.add(name); delete state.fileErr[name]; delete state.files[name]; delete state.fileObjs[name]; ok.textContent = "";
+  state.touched.add(name); delete state.fileErr[name]; delete state.files[name]; delete state.fileObjs[name]; R.drafts.Files.del("rti:" + name); ok.textContent = "";
   if (f) {
     const isPdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name);
     if (!isPdf) state.fileErr[name] = t("Only PDF files are allowed.","केवल PDF फ़ाइल की अनुमति है।");
     else if (f.size > max * 1024) state.fileErr[name] = t("File is " + Math.ceil(f.size/1024) + " KB – the limit is " + (max >= 1024 ? (max/1024) + " MB" : max + " KB") + ".", "फ़ाइल " + Math.ceil(f.size/1024) + " KB है – सीमा " + (max >= 1024 ? (max/1024) + " MB" : max + " KB") + " है।");
-    else { state.files[name] = { name: f.name, size: f.size }; state.fileObjs[name] = new File([f.slice(0, f.size, f.type || "application/pdf")], f.name, { type: f.type || "application/pdf" }); ok.textContent = "✓ " + f.name + " (" + Math.ceil(f.size/1024) + " KB) — " + t("remember to attach it to your e-mail.","इसे अपने ई-मेल में संलग्न करना याद रखें।"); }
+    else { state.files[name] = { name: f.name, size: f.size }; state.fileObjs[name] = new File([f.slice(0, f.size, f.type || "application/pdf")], f.name, { type: f.type || "application/pdf" }); R.drafts.Files.put("rti:" + name, state.fileObjs[name]); ok.textContent = "✓ " + f.name + " (" + Math.ceil(f.size/1024) + " KB) — " + t("remember to attach it to your e-mail.","इसे अपने ई-मेल में संलग्न करना याद रखें।"); }
     if (state.fileErr[name]) inp.value = "";
   }
   render(); scheduleSave();
 }));
 
-/* ---------- draft autosave ---------- */
+/* ---------- draft autosave (refresh-proof) ---------- */
 let saveT = null; const pill = $("#savedPill");
+const DF = R.drafts;
+state.dirty = false;
 function scheduleSave(){ clearTimeout(saveT); saveT = setTimeout(saveDraft, 400); }
 function saveDraft(){
   if (state.submitted) return; readAll();
-  const any = Object.entries(state.data).some(([k, v]) => v && k !== "nationality");
-  if (!any) return;
-  R.Store.setDraft({ data: state.data, files: state.files, step: state.step, maxStep: state.maxStep, savedAt: Date.now() });
-  if (pill) { pill.textContent = "✓ " + t("Draft saved","ड्राफ़्ट सहेजा गया") + " " + new Date().toLocaleTimeString("en-IN", { hour:"2-digit", minute:"2-digit" }); pill.classList.add("show"); }
+  const any = Object.entries(state.data).some(([k, v]) => v && k !== "nationality") || Object.keys(state.files).length > 0;
+  if (!any && state.step === 1) return;
+  try { R.Store.setDraft({ data: state.data, files: state.files, step: state.step, maxStep: state.maxStep, savedAt: Date.now() }); } catch (e) { console.warn("draft save", e); }
+  DF.savedPill(pill);
 }
-function restore(d){
+function markDirty(){ state.dirty = true; }
+async function restore(d){
   Object.entries(d.data || {}).forEach(([k, v]) => {
     $$('[name="' + k + '"]', form).forEach(el => {
       if (el.type === "radio") el.checked = el.value === v; else if (el.type === "checkbox") el.checked = !!v; else if (el.type !== "file") el.value = v;
@@ -224,17 +227,43 @@ function restore(d){
     if (v && k !== "declare") state.touched.add(k);
   });
   state.files = d.files || {};
-  Object.entries(state.files).forEach(([k, f]) => { const ok = form.querySelector('[name="' + k + '"]').closest(".field").querySelector(".file-ok"); ok.textContent = "✓ " + f.name + " — " + t("selected earlier; attach it to your e-mail.","पहले चुनी गई; ई-मेल में संलग्न करें।"); });
-  render(); state.maxStep = d.maxStep || 1; goStep(Math.min(d.step || 1, 3));
+  for (const [k, f] of Object.entries(state.files)) {
+    const inp = form.querySelector('[name="' + k + '"]'); if (!inp) continue;
+    const ok = inp.closest(".field").querySelector(".file-ok");
+    const blob = await DF.Files.get("rti:" + k);
+    if (blob) {
+      state.fileObjs[k] = blob;
+      DF.fileChip(ok, f.name, blob.size, () => removeFile(k));
+    } else {
+      ok.textContent = "✓ " + f.name + " — " + t("selected earlier; please attach it again.","पहले चुनी गई; कृपया दोबारा संलग्न करें।");
+    }
+  }
+  render(); state.maxStep = d.maxStep || 1;
+  const want = Math.min(d.step || 1, 3);
+  // go to the saved step directly (validation still guards Next)
+  state.step = want; $$(".step-panel").forEach((p, i) => { p.hidden = (i + 1) !== want; }); render();
+  state.dirty = true;
 }
-const draft = R.Store.getDraft(), banner = $("#draftBanner");
-if (draft && draft.data) {
-  banner.hidden = false;
-  $("#draftTime").textContent = R.fmtDateTime(draft.savedAt) + (draft.data.name ? " · " + draft.data.name : "");
-  $("#resumeDraft").addEventListener("click", () => { restore(draft); banner.hidden = true; R.toast(t("Draft restored","ड्राफ़्ट पुनर्स्थापित")); });
-  $("#discardDraft").addEventListener("click", () => { R.Store.clearDraft(); banner.hidden = true; R.toast(t("Draft discarded","ड्राफ़्ट हटाया गया")); });
+function removeFile(k){
+  const inp = form.querySelector('[name="' + k + '"]');
+  delete state.files[k]; delete state.fileObjs[k]; DF.Files.del("rti:" + k);
+  if (inp) { inp.value = ""; inp.closest(".field").querySelector(".file-ok").textContent = ""; }
+  render(); scheduleSave();
 }
-$("#clearForm").addEventListener("click", () => { if (!confirm(t("Clear all entered data and the saved draft?","सभी दर्ज जानकारी और सहेजा ड्राफ़्ट हटाएँ?"))) return; form.reset(); state.files = {}; state.fileErr = {}; state.touched.clear(); state.maxStep = 1; R.Store.clearDraft(); $$(".file-ok", form).forEach(e => e.textContent = ""); if (pill) pill.classList.remove("show"); goStep(1); });
+function startFresh(){
+  clearTimeout(saveT);
+  form.reset(); state.files = {}; state.fileObjs = {}; state.fileErr = {}; state.touched.clear(); state.maxStep = 1; state.dirty = false;
+  R.Store.clearDraft(); DF.Files.clearPrefix("rti:");
+  $$(".file-ok", form).forEach(e => e.textContent = ""); if (pill) pill.classList.remove("show");
+  const rb = $("#restoredBanner"); if (rb) rb.hidden = true;
+  state.step = 1; $$(".step-panel").forEach((p, i) => { p.hidden = i !== 0; }); render();
+  R.toast(t("Started fresh","नए सिरे से शुरू किया"));
+}
+DF.guardUnload(() => state.dirty && !state.submitted);
+form.addEventListener("input", markDirty); form.addEventListener("change", markDirty);
+window.addEventListener("pagehide", () => { if (state.dirty && !state.submitted) saveDraft(); });
+
+$("#clearForm").addEventListener("click", () => { if (!confirm(t("Clear all entered data and the saved draft?","सभी दर्ज जानकारी और सहेजा ड्राफ़्ट हटाएँ?"))) return; startFresh(); });
 
 /* ---------- payment block ---------- */
 
@@ -254,7 +283,7 @@ form.addEventListener("submit", async e => {
   try {
     const doc = await R.buildApplicationPdf(app);
     app.online = R.online && R.online.enabled() ? "sending" : "draft";
-    R.Store.saveApp(app); state.submitted = true; R.Store.clearDraft();
+    R.Store.saveApp(app); state.submitted = true; state.dirty = false; R.Store.clearDraft(); R.drafts.Files.clearPrefix("rti:"); R.drafts.LastAck.set("rti", app.ref);
     showAck(app, doc);
     if (R.online && R.online.enabled()) sendOnline(app, doc);
   } catch (err) { console.error(err); alert(t("Could not generate the PDF: ","PDF नहीं बन सका: ") + err.message); submitBtn.disabled = false; }
@@ -296,7 +325,7 @@ async function sendOnline(app, doc){
   $("#ackMail").classList.toggle("gold", !res.ok);
   $("#ackMail").classList.toggle("ghost", !!res.ok);
 }
-function showAck(app, doc){
+function showAck(app, doc, restored){
   $("#wizard").hidden = true; const ack = $("#ackPanel"); ack.hidden = false;
   $("#ackRef").textContent = app.ref;
   $("#ackDue").textContent = R.fmtDate(R.addDays(app.submittedAt, C.replyDays));
@@ -304,17 +333,49 @@ function showAck(app, doc){
   $("#ackEmail").textContent = R.pioEmail();
   const dl = () => doc.save(R.pdfName(app.ref));
   $("#ackDownload").onclick = dl;
-  try { dl(); $("#ackAuto").hidden = false; } catch (e) { console.warn("auto-download", e); }
+  if (!restored) { try { dl(); $("#ackAuto").hidden = false; } catch (e) { console.warn("auto-download", e); } }
   $("#ackMail").href = R.mailto(R.pioEmail(), "RTI Application " + app.ref + " – " + app.r.subject, R.appMailBody(app));
   $("#ackTrack").href = "track.html?ref=" + encodeURIComponent(app.ref);
   $("#ackPrint").onclick = () => window.open(doc.output("bloburl"), "_blank");
   window.__lastPdf = doc; window.__lastApp = app;
+  if (restored) restoreOnlineStatus(app);
   window.scrollTo({ top: 0, behavior: "smooth" }); $("#ackPanel h2").focus();
 }
-$("#newApp").addEventListener("click", () => location.href = "apply.html");
+$("#newApp").addEventListener("click", () => { R.drafts.LastAck.clear("rti"); location.href = "apply.html"; });
+
+function restoreOnlineStatus(app){
+  const box = $("#ackOnline"); if (!box || !R.online) return;
+  const st = (R.Store.findApp(app.ref) || app).online;
+  if (!st) return;
+  if (!ackOnline) ackOnline = R.online.panel(box, "rti");
+  if (st === "online") { ackOnline.done({ ok: true }); $("#ackManual").hidden = true; $("#ackMail").classList.remove("gold"); $("#ackMail").classList.add("ghost"); }
+  else if (st === "failed" || st === "sending") {
+    ackOnline.onRetry = async () => { const d2 = await R.buildApplicationPdf(app); sendOnline(app, d2); };
+    ackOnline.done({ ok: false });
+  } else if (st === "draft") ackOnline.draftOnly();
+}
+/* restore acknowledgement after a refresh */
+async function restoreAck(){
+  const ref = R.drafts.LastAck.get("rti"); if (!ref) return false;
+  const app = R.Store.findApp(ref); if (!app) { R.drafts.LastAck.clear("rti"); return false; }
+  state.submitted = true;
+  const doc = await R.buildApplicationPdf(app);
+  showAck(app, doc, true);
+  return true;
+}
+/* restore saved draft automatically */
+async function restoreDraftOnLoad(){
+  const d = R.Store.getDraft(), bn = $("#draftBanner");
+  if (bn) bn.hidden = true;
+  if (!d || !d.data) return;
+  await restore(d);
+  if (bn) { R.drafts.banner(bn, startFresh); }
+  if (pill && d.savedAt) R.drafts.savedPill(pill, d.savedAt);
+}
 
 /* initial */
 document.addEventListener("langchange", render);
 $$(".step-panel").forEach((p, i) => p.hidden = i !== 0);
 render();
+restoreAck().then(done => { if (!done) restoreDraftOnLoad(); });
 })();

@@ -45,20 +45,42 @@ function startOfDay(d){ const x = new Date(d); x.setHours(0,0,0,0); return x; }
 function daysBetween(a, b){ return Math.round((startOfDay(b) - startOfDay(a)) / DAY); }
 
 /* ---------- reference numbers ---------- */
+const REF_ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+/* check character: weighted sum (weights 2..8) of the 7 payload chars, mod 31, mapped into the alphabet.
+   Catches every single-character error and most transpositions. */
+function refCheck(code7){
+  let sum = 0;
+  for (let i = 0; i < code7.length; i++) { const v = REF_ABC.indexOf(code7[i]); if (v < 0) return ""; sum += (i + 2) * v; }
+  return REF_ABC[sum % 31];
+}
 function makeRef(prefix){
-  // CCSU/<TYPE>/<YEAR>/<8 random chars>, crypto-random, no ambiguous chars (O, 0, I, 1), unique among saved items
-  const ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", y = new Date().getFullYear();
+  // CCSU/<TYPE>/<YEAR>/<7 random chars + 1 check char>, crypto-random, no ambiguous chars (O, 0, I, 1), unique among saved items
+  const y = new Date().getFullYear();
   const used = new Set();
   try {
     for (const k of ["ccsu_rti_apps_v1", "ccsu_rti_appeals_v1", "ccsu_rti_verif_v1"]) (JSON.parse(localStorage.getItem(k) || "[]") || []).forEach(x => x && x.ref && used.add(String(x.ref).toUpperCase()));
   } catch (e) {}
   for (let tries = 0; tries < 50; tries++) {
-    const buf = new Uint8Array(8); crypto.getRandomValues(buf);
-    let code = ""; for (const b of buf) code += ABC[b % ABC.length]; // 256 % 32 === 0, so uniform
-    const ref = prefix + "/" + y + "/" + code;
+    const buf = new Uint8Array(7); crypto.getRandomValues(buf);
+    let code = ""; for (const b of buf) code += REF_ABC[b % REF_ABC.length]; // 256 % 32 === 0, so uniform
+    const ref = prefix + "/" + y + "/" + code + refCheck(code);
     if (!used.has(ref.toUpperCase())) return ref;
   }
-  return prefix + "/" + y + "/" + Date.now().toString(36).toUpperCase().slice(-8);
+  let code = ""; const t0 = Date.now().toString(32).toUpperCase().replace(/[01OI]/g, "2"); code = (t0 + "ABCDEFG").slice(-7);
+  return prefix + "/" + y + "/" + code + refCheck(code);
+}
+/* Classify a reference typed by a user: returns { ok, kind: rti|appeal|verify, ref } */
+function parseRef(input){
+  const raw = String(input || "").toUpperCase().replace(/\s+/g, "");
+  const m = /^CCSU\/(RTI\/FA|RTI|FA|VER)\/(\d{4})\/([A-Z2-9]{8})$/.exec(raw);
+  if (!m) return { ok: false, ref: raw };
+  const year = +m[2], now = new Date().getFullYear();
+  const code = m[3];
+  const kind = m[1] === "VER" ? "verify" : (m[1] === "RTI" ? "rti" : "appeal");
+  const norm = "CCSU/" + (kind === "appeal" ? "RTI/FA" : m[1]) + "/" + m[2] + "/" + code;
+  if (year < 2026 || year > Math.max(now, 2026)) return { ok: false, ref: norm, kind };
+  if (/[01OI]/.test(code)) return { ok: false, ref: norm, kind };
+  return { ok: refCheck(code.slice(0, 7)) === code[7], ref: norm, kind };
 }
 
 /* ---------- officers / email ---------- */
@@ -273,6 +295,6 @@ function init(){
 }
 document.addEventListener("DOMContentLoaded", init);
 
-window.RTI = { newDoc, C, $, $$, t, getLang, setLang, Store, KEYS, addDays, fmtDate, fmtDateTime, daysBetween, makeRef, officer, pioEmail, faaEmail, mailto,
+window.RTI = { refCheck, parseRef, newDoc, C, $, $$, t, getLang, setLang, Store, KEYS, addDays, fmtDate, fmtDateTime, daysBetween, makeRef, officer, pioEmail, faaEmail, mailto,
   toast, esc, buildApplicationPdf, buildAppealPdf, pdfName, appMailBody, appealMailBody, appStatus, addrStr, MODE, hasNonLatin };
 })();
