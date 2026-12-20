@@ -1,13 +1,17 @@
-/* CCSU Online RTI – one-click online submission through FormSubmit (https://formsubmit.co).
-   Sends a multipart/form-data POST (fields + generated PDF + uploaded files) to the standard endpoint,
-   which supports attachments (the /ajax/ endpoint is reported not to deliver files).
+/* CCSU Online RTI (ccsuniversityrti.com) - one-click online submission, double proof:
+   every submission is sent IN PARALLEL through BOTH
+     1. the dedicated Google Apps Script web app (JSON POST, Content-Type text/plain, bundled PDF as base64),
+        which e-mails it to the University (to + cc) and logs it to "CCSU RTI .com Submissions Log", and
+     2. FormSubmit (https://formsubmit.co), a multipart/form-data POST with the same fields and bundled PDF.
+   The submission is shown as sent if at least one backend confirms delivery. FormSubmit "needs activation"
+   is NOT treated as success.
    FormSubmit keeps only one file per "attachment" field, so the summary PDF and all uploads are
-   merged into ONE bundled PDF (pdf-lib, vendored) before sending. */
+   merged into ONE bundled PDF (pdf-lib, vendored) before sending; the bundle is built once and shared. */
 (function(){
 "use strict";
 const R = window.RTI, C = R.C, t = R.t;
 const FS = C.formSubmit || {};
-const enabled = () => C.onlineSubmit !== false && !!FS.endpoint && !!FS.to;
+const enabled = () => C.onlineSubmit !== false && ((!!FS.endpoint && !!FS.to) || !!String(FS.appsScriptEndpoint || (C.appsScript && C.appsScript.endpoint) || "").trim());
 const MAX = () => (FS.maxTotalMB || 10) * 1024 * 1024;
 const ccList = () => (FS.cc || []).filter(Boolean);
 const ccText = () => ccList().join(" and ");
@@ -116,7 +120,33 @@ async function makeAttachment(o){
   return { blob: r.blob, name: bundleName(o.pdfName), notes: r.notes, bundled: true, oversize: r.blob.size > BUNDLE_LIMIT() };
 }
 
-async function buildFormData(o){
+// Base64 of a Blob, in chunks (String.fromCharCode(...hugeArray) would overflow the stack on multi-MB PDFs)
+async function blobToBase64(blob){
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let bin = ""; const CH = 0x8000;
+  for (let i = 0; i < bytes.length; i += CH) bin += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + CH, bytes.length)));
+  return btoa(bin);
+}
+function refOf(o){
+  const f = (o.fields || []).find(([k, v]) => /reference/i.test(String(k)) && /^CCSU\//.test(String(v || "")));
+  if (f) return String(f[1]);
+  return String(o.pdfName || "").replace(/\.pdf$/i, "").replace(/-/g, "/");
+}
+function formTypeOf(o, ref){
+  const s = String(o.subject || "");
+  if (/first appeal/i.test(s) || /^CCSU\/RTI\/FA\//.test(ref)) return "First Appeal";
+  if (/verification/i.test(s) || /^CCSU\/VER\//.test(ref)) return "Document Verification";
+  return "RTI Application";
+}
+
+/* Attachment built ONCE per submission (see send), then shared by both backends. */
+function prepareAttachment(o){
+  if (!o || typeof o !== "object") return makeAttachment(o);
+  if (!o.__attP) Object.defineProperty(o, "__attP", { value: makeAttachment(o), enumerable: false, writable: true, configurable: true });
+  return o.__attP;
+}
+
+async function buildFormData(o, att){
   const fd = new FormData();
   fd.append("_subject", o.subject);
   fd.append("_cc", ccList().join(","));
@@ -126,7 +156,7 @@ async function buildFormData(o){
   fd.append("_honey", "");
   fd.append("_url", location.href.split("#")[0]);
   (o.fields || []).forEach(([k, v]) => fd.append(k, v === undefined || v === null || v === "" ? "-" : String(v)));
-  const att = await makeAttachment(o);
+  if (att === undefined) att = await prepareAttachment(o);
   const notes = att ? att.notes.slice() : [];
   if (att) fd.append("attachment", att.blob, att.name);   // exactly ONE attachment: the summary PDF, or the combined bundle
   if (att && att.bundled) fd.append("Combined attachment", att.name + " contains the summary PDF followed by every uploaded document.");
@@ -135,23 +165,94 @@ async function buildFormData(o){
   return { fd, skipped: notes, total: att ? att.blob.size : 0, attachmentName: att ? att.name : "" };
 }
 
-async function send(o){
-  if (!enabled()) return { ok: false, disabled: true, message: "online submission disabled" };
-  const { fd, skipped } = await buildFormData(o);
-  const url = FS.endpoint.replace(/\/?$/, "/") + FS.to;
+/* JSON payload for the dedicated Google Apps Script backend (same bundled PDF, base64-encoded). */
+async function buildPayload(o, att){
+  if (att === undefined) att = await prepareAttachment(o);
+  const notes = att ? att.notes.slice() : [];
+  const ref = refOf(o);
+  const fields = (o.fields || []).map(([k, v]) => [String(k), v === undefined || v === null || v === "" ? "-" : String(v)]);
+  let attName = "";
+  if (att) {
+    attName = att.bundled ? att.name : bundleName(att.name || o.pdfName);   // always <reference>-bundle.pdf
+    if (att.bundled) fields.push(["Combined attachment", attName + " contains the summary PDF followed by every uploaded document."]);
+  }
+  if (notes.length) fields.push(["Uploaded files not included in the attachment", notes.join(", ") + " - these will follow separately by e-mail from the applicant."]);
+  if (att && att.oversize) fields.push(["Attachment size note", "The combined PDF is " + (att.blob.size / 1048576).toFixed(1) + " MB; some uploaded files may follow separately by e-mail from the applicant."]);
+  const payload = {
+    portal: "ccsuniversityrti.com",
+    formType: formTypeOf(o, ref),
+    ref,
+    subject: o.subject,
+    to: FS.to,
+    cc: ccList(),
+    fields
+  };
+  if (o.replyto) payload.replyTo = o.replyto;
+  if (att) payload.attachment = { filename: attName, mimeType: "application/pdf", base64: await blobToBase64(att.blob) };
+  return { payload, skipped: notes, total: att ? att.blob.size : 0, attachmentName: attName };
+}
+
+const AS_URL = () => String(FS.appsScriptEndpoint || (C.appsScript && C.appsScript.endpoint) || "").trim();
+const FS_URL = () => FS.endpoint && FS.to ? FS.endpoint.replace(/\/?$/, "/") + FS.to : "";
+
+async function sendAppsScript(o, att){
+  const url = AS_URL();
+  let payload;
+  try { payload = (await buildPayload(o, att)).payload; } catch (e) { return { ok: false, message: e.message || "could not prepare submission", url }; }
+  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), FS.timeoutMs || 180000);
+  try {
+    const res = await fetch(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(payload), signal: ctl.signal });
+    const text = await res.text();
+    let json = null; try { json = JSON.parse(text); } catch (e) {}
+    if (res.ok && json && json.ok === true) return { ok: true, url, data: json };
+    const msg = json && json.error ? String(json.error) : (json ? "unexpected response" : "HTTP " + res.status);
+    return { ok: false, status: res.status, message: String(msg).slice(0, 200), url };
+  } catch (e) {
+    return { ok: false, message: e.name === "AbortError" ? "timeout" : (e.message || "network error"), url };
+  } finally { clearTimeout(timer); }
+}
+
+async function sendFormSubmit(o, att){
+  const url = FS_URL();
+  let fd;
+  try { fd = (await buildFormData(o, att)).fd; } catch (e) { return { ok: false, message: e.message || "could not prepare submission", url }; }
   const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), FS.timeoutMs || 180000);
   try {
     const res = await fetch(url, { method: "POST", body: fd, signal: ctl.signal });
     const text = await res.text();
     const plain = text.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
     let json = null; try { json = JSON.parse(text); } catch (e) {}
-    const activation = /needs activation|activate form/i.test(plain) || (json && /activation/i.test(json.message || ""));
-    const success = /submitted successfully/i.test(plain) || (json && String(json.success) === "true");
-    if (res.ok && (success || activation)) return { ok: true, activation: !!activation, skipped, url };
-    return { ok: false, status: res.status, message: plain.slice(0, 200), url };
+    const activation = /needs activation|activate form/i.test(plain) || !!(json && /activation/i.test(json.message || ""));
+    const success = /submitted successfully/i.test(plain) || !!(json && String(json.success) === "true");
+    // "Needs activation" means FormSubmit has NOT delivered the submission: never count it as success.
+    if (activation && !success) return { ok: false, activation: true, status: res.status, message: "needs activation", url };
+    if (res.ok && success) return { ok: true, url };
+    return { ok: false, status: res.status, message: plain.slice(0, 200) || ("HTTP " + res.status), url };
   } catch (e) {
     return { ok: false, message: e.name === "AbortError" ? "timeout" : (e.message || "network error"), url };
   } finally { clearTimeout(timer); }
+}
+
+async function send(o){
+  if (!enabled()) return { ok: false, disabled: true, message: "online submission disabled" };
+  let att = null;
+  try { att = await prepareAttachment(o); }
+  catch (e) { return { ok: false, message: e.message || "could not prepare submission" }; }
+  const skipped = att ? att.notes.slice() : [];
+  const jobs = [];
+  if (AS_URL()) jobs.push(["appsScript", sendAppsScript(o, att)]);
+  if (FS_URL()) jobs.push(["formSubmit", sendFormSubmit(o, att)]);
+  const settled = await Promise.all(jobs.map(([, p]) => p.catch(e => ({ ok: false, message: (e && e.message) || "network error" }))));
+  const out = { appsScript: null, formSubmit: null };
+  jobs.forEach(([name], i) => { out[name] = settled[i]; });
+  const channels = jobs.map(([name]) => name).filter(name => out[name] && out[name].ok);
+  if (channels.length) return { ok: true, skipped, appsScript: out.appsScript, formSubmit: out.formSubmit, channels };
+  const tried = jobs.map(([name]) => out[name]).filter(Boolean);
+  const label = { appsScript: "Apps Script", formSubmit: "FormSubmit" };
+  let message;
+  if (tried.length && tried.every(r => r.message === "timeout")) message = "timeout";
+  else message = jobs.map(([name]) => label[name] + ": " + ((out[name] && out[name].message) || "failed")).join("; ").slice(0, 300) || "no submission backend configured";
+  return { ok: false, message, skipped, appsScript: out.appsScript, formSubmit: out.formSubmit, channels: [] };
 }
 
 const STATUS = {
@@ -229,5 +330,5 @@ function panel(box, kind){
   return api;
 }
 
-R.online = { enabled, send, buildFormData, badge, panel, ccList, FS };
+R.online = { enabled, send, buildFormData, buildPayload, badge, panel, ccList, FS };
 })();

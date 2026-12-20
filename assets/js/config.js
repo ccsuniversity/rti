@@ -48,12 +48,15 @@ window.CCSU_RTI_CONFIG = {
     phone: ""
   },
 
-  // ---- One-click online submission (FormSubmit, https://formsubmit.co – no account, no keys) ----
-  // onlineSubmit: true  -> the Submit buttons send the form + PDF to the University by e-mail through FormSubmit.
+  // ---- One-click online submission (double proof: Google Apps Script web app AND FormSubmit, in parallel) ----
+  // onlineSubmit: true  -> the Submit buttons send the form + bundled PDF to the University by e-mail through BOTH
+  //                        the dedicated Apps Script backend (e-mails to + cc, logs to "CCSU RTI .com Submissions Log")
+  //                        and FormSubmit. The submission counts as sent if at least one of the two confirms delivery.
   // onlineSubmit: false -> old behaviour: PDF + pre-filled e-mail draft (mailto) only.
   onlineSubmit: true,
   formSubmit: {
     endpoint: "https://formsubmit.co/",          // standard endpoint (supports file attachments); the recipient is appended
+    appsScriptEndpoint: "https://script.google.com/macros/s/AKfycbzL30yWlmPRXJOFgA6vD9cA9C3IuC5937YlEXT5IbP8QSBebYmNtrTwcKcJr4rPTl_2/exec",   // dedicated Apps Script web app for ccsuniversityrti.com (JSON POST, Content-Type text/plain); "" = FormSubmit only
     to: "registrar@ccsuniversity.ac",            // RTI applications, First Appeals and verification requests are sent here
     cc: ["vigilance@ccsuniversity.ac", "ccsu.vigilance@ccsuniversity.ac"],   // CC on every online submission
     captcha: false,                              // false = no reCAPTCHA page (one-click). FormSubmit recommends keeping it on against spam.

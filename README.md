@@ -20,9 +20,11 @@ A fully static, bilingual (English / हिन्दी) portal for filing **Rig
 
 **On submit** the browser generates a reference number (`CCSU/RTI/YYYY/MMDD####`, appeals `CCSU/RTI/FA/…`, verification `CCSU/VER/…`) and a PDF (an acknowledgement slip plus the full application, titled "Application under the RTI Act, 2005") using a locally vendored [jsPDF 4.2.1](assets/js/vendor/) (MIT). It then offers **Download PDF** and a prefilled **mailto:** draft. A copy is kept in `localStorage`. Verification e-mails go to registrar@ccsuniversity.ac for general requests, and to vigilance@ccsuniversity.ac and ccsu.vigilance@ccsuniversity.ac for WES.
 
-## One-click online submission (FormSubmit)
+## One-click online submission (double proof: Google Apps Script + FormSubmit)
 
 The buttons **Submit RTI online**, **Submit First Appeal online** and **Submit verification request online** send the submission straight to the University:
+
+- **Double proof:** every online submission is sent **in parallel through both** backends, with the bundled PDF built once and shared. (1) The dedicated **Google Apps Script** web app for ccsuniversityrti.com (`formSubmit.appsScriptEndpoint` in `assets/js/config.js`) receives a JSON POST (`Content-Type: text/plain`) with the fields and the PDF as base64, e-mails it to `registrar@ccsuniversity.ac` with `vigilance@` and `ccsu.vigilance@` in CC, and logs it to the Google Sheet **CCSU RTI .com Submissions Log**. (2) **FormSubmit**, as described below. The acknowledgement shows success if **at least one** backend confirms delivery, and an error only if both fail. A FormSubmit "needs activation" reply is **not** counted as delivered.
 
 - The browser builds a `multipart/form-data` POST to `https://formsubmit.co/registrar@ccsuniversity.ac` containing the form fields (readable labels), `_subject` (e.g. `Online RTI Application – CCSU/RTI/2026/XXXXXXXX`), `_cc=vigilance@ccsuniversity.ac,ccsu.vigilance@ccsuniversity.ac`, `_template=table`, `_captcha=false`, `_replyto=<applicant e-mail>`, an empty honeypot `_honey`, `_url`, and the generated PDF as `attachment`. On the RTI form the uploaded supporting PDF (max 2 MB) is attached too. First Appeals and verification requests (general and WES) also go to registrar@ with both vigilance addresses in CC. The Document Verification form has upload fields: **Marksheet (compulsory)**, Degree (optional), Other letters / documents (optional, multiple files) and **Payment receipt for Rs 390/- (compulsory)**. Files must be PDF, JPG or PNG, at most 2 MB each and 8 MB for all uploads together; they are kept on the device across refreshes (IndexedDB), combined with the summary PDF into one bundled PDF that is attached to the e-mail, and their filenames are listed in both the e-mail ("Attached Files") and the summary PDF.
 - The random reference number, the automatic PDF download and the acknowledgement page are unchanged. The acknowledgement shows a spinner while sending, then either “Your RTI has been emailed to the University (registrar@, with vigilance@ and ccsu.vigilance@ in CC)” or an error with **Retry online submission**. The pre-filled **Email** (mailto) button stays as a fallback.
@@ -51,6 +53,7 @@ Edit only this file. Keep the quotes, and leave a value `""` until it is notifie
 | `staffContact` | RTI Cell, registrar@ccsuniversity.ac | Staff page contact |
 | `onlineSubmit` | `true` | `false` turns off online submission (PDF + mailto only) |
 | `formSubmit.endpoint` | `https://formsubmit.co/` | FormSubmit endpoint |
+| `formSubmit.appsScriptEndpoint` | Apps Script `/exec` URL for ccsuniversityrti.com | Dedicated Apps Script backend; `""` = FormSubmit only |
 | `formSubmit.to` | `registrar@ccsuniversity.ac` | Recipient of online submissions |
 | `formSubmit.cc` | vigilance@, ccsu.vigilance@ | CC list for online submissions |
 | `formSubmit.captcha` | `false` | `true` adds FormSubmit's reCAPTCHA page |
