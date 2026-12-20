@@ -18,8 +18,13 @@ const loadES = () => { try { return JSON.parse(localStorage.getItem(EK) || "{}")
 const getES = ref => loadES()[ref] || { clicked: false, confirmed: false };
 function setES(ref, patch){ const all = loadES(); all[ref] = Object.assign({ clicked: false, confirmed: false }, all[ref] || {}, patch); try { localStorage.setItem(EK, JSON.stringify(all)); } catch (e) {} }
 const isDone = ref => !!getES(ref).confirmed;
-/* RTI applications delivered by the online submission count as complete: the manual e-mail step is then only an optional backup */
-function onlineOk(kind, ref){ if (kind !== "rti") return false; const rec = findRec("rti", ref); return !!rec && rec.online === "online" && !!(rec.r && rec.r.marksheetFile); }
+/* RTI applications, verification requests and First Appeals delivered by the online submission count as complete: the manual e-mail step is then only an optional backup */
+function onlineOk(kind, ref){
+  const rec = findRec(kind, ref); if (!rec || rec.online !== "online") return false;
+  if (kind === "rti") return !!(rec.r && rec.r.marksheetFile);
+  if (kind === "verify") { const f = rec.files || []; return f.some(x => x && x.field === "marksheetFile") && f.some(x => x && x.field === "receiptFile"); }
+  return kind === "appeal";
+}
 const isComplete = (kind, ref) => isDone(ref) || onlineOk(kind, ref);
 
 const STORES = { rti: "ccsu_rti_apps_v1", appeal: "ccsu_rti_appeals_v1", verify: "ccsu_rti_verif_v1" };
@@ -342,7 +347,7 @@ function renderES(kind, box, ref, ack){
   $("#esBadge", box).innerHTML = st.confirmed ? "✓ " + bi("Submitted", "जमा") : onl ? "✓ " + bi("Submitted online", "ऑनलाइन जमा") : "⚠ " + bi("Required step", "आवश्यक चरण");
   $("#emailStepH", box).innerHTML = st.confirmed ? bi("Documents emailed to the Registrar", "दस्तावेज़ कुलसचिव को ई-मेल किए गए") : onl ? bi("Submitted online to the University", "विश्वविद्यालय को ऑनलाइन जमा") : bi("Final step: email your documents to the Registrar", "अंतिम चरण: अपने दस्तावेज़ कुलसचिव को ई-मेल करें");
   $("#esStatus", box).innerHTML = st.confirmed ? '<b class="ok-text">✓ ' + bi("Submitted – thank you. Keep your PDF copy and reference number.", "जमा – धन्यवाद। अपनी PDF प्रति एवं संदर्भ संख्या अपने पास रखें।") + '</b>'
-    : onl ? '<b class="ok-text">✓ ' + bi("Your application and Marksheet have been delivered online to the University. No further action is required.", "आपका आवेदन एवं अंकतालिका विश्वविद्यालय को ऑनलाइन भेज दिए गए हैं। आगे किसी कार्रवाई की आवश्यकता नहीं है।") + '</b> ' + bi("Optional backup: you may also e-mail your documents to the Registrar yourself, if you wish.", "वैकल्पिक बैकअप: यदि आप चाहें, तो अपने दस्तावेज़ स्वयं भी कुलसचिव को ई-मेल कर सकते हैं।")
+    : onl ? '<b class="ok-text">✓ ' + bi((kind === "verify" ? "Your verification request and documents (including the compulsory Marksheet)" : kind === "appeal" ? "Your First Appeal" : "Your application and Marksheet") + " " + (kind === "appeal" ? "has" : "have") + " been delivered online to the University. No further action is required.", (kind === "verify" ? "आपका सत्यापन अनुरोध एवं दस्तावेज़ (अनिवार्य अंकतालिका सहित)" : kind === "appeal" ? "आपकी प्रथम अपील" : "आपका आवेदन एवं अंकतालिका") + " " + (kind === "appeal" ? "विश्वविद्यालय को ऑनलाइन भेज दी गई है। आगे" : "विश्वविद्यालय को ऑनलाइन भेज दिए गए हैं। आगे") + " किसी कार्रवाई की आवश्यकता नहीं है।") + '</b> ' + bi("Optional backup: you may also e-mail your documents to the Registrar yourself, if you wish.", "वैकल्पिक बैकअप: यदि आप चाहें, तो अपने दस्तावेज़ स्वयं भी कुलसचिव को ई-मेल कर सकते हैं।")
     : '<b class="es-action">' + bi("Action required: email your documents", "कार्रवाई आवश्यक: अपने दस्तावेज़ ई-मेल करें") + '</b>';
   const must = $(".es-must", box); if (must) must.hidden = onl || (st.confirmed && onlineOk(kind, ref));
   $("#esHint", box).innerHTML = st.confirmed ? "" : onl ? bi("Optional: if you send the backup e-mail, tick the box afterwards.", "वैकल्पिक: यदि आप बैकअप ई-मेल भेजते हैं, तो बाद में बॉक्स पर टिक करें।") : !st.clicked ? bi("First click “Email your documents to the Registrar” (or “Open in Gmail”), then tick the box after you have sent the e-mail.", "पहले “अपने दस्तावेज़ कुलसचिव को ई-मेल करें” (या “Gmail में खोलें”) पर क्लिक करें, फिर ई-मेल भेजने के बाद बॉक्स पर टिक करें।")
