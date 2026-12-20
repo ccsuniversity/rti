@@ -18,6 +18,9 @@ const loadES = () => { try { return JSON.parse(localStorage.getItem(EK) || "{}")
 const getES = ref => loadES()[ref] || { clicked: false, confirmed: false };
 function setES(ref, patch){ const all = loadES(); all[ref] = Object.assign({ clicked: false, confirmed: false }, all[ref] || {}, patch); try { localStorage.setItem(EK, JSON.stringify(all)); } catch (e) {} }
 const isDone = ref => !!getES(ref).confirmed;
+/* RTI applications delivered by the online submission count as complete: the manual e-mail step is then only an optional backup */
+function onlineOk(kind, ref){ if (kind !== "rti") return false; const rec = findRec("rti", ref); return !!rec && rec.online === "online" && !!(rec.r && rec.r.marksheetFile); }
+const isComplete = (kind, ref) => isDone(ref) || onlineOk(kind, ref);
 
 const STORES = { rti: "ccsu_rti_apps_v1", appeal: "ccsu_rti_appeals_v1", verify: "ccsu_rti_verif_v1" };
 const lsAll = k => { try { return JSON.parse(localStorage.getItem(k) || "[]") || []; } catch (e) { return []; } };
@@ -207,7 +210,7 @@ function updateProgress(){
       const hasMs = !!rec && (P.kind === "rti" ? !!(rec.r && rec.r.marksheetFile) : (rec.files || []).some(f => f && f.field === "marksheetFile"));
       if (rec && !hasMs) { setProgress(isDone(ref) ? 85 : 80, "Marksheet missing: the Marksheet is compulsory – e-mail your Marksheet copy to the Registrar with this reference", "अंकतालिका नहीं मिली: अंकतालिका अनिवार्य है – इस संदर्भ के साथ अपनी अंकतालिका की प्रति कुलसचिव को ई-मेल करें", "#emailStep", false); const bc0 = $("#beforeStart"); if (bc0) bc0.hidden = true; return; }
     }
-    if (isDone(ref)) setProgress(100, "all steps complete", "सभी चरण पूर्ण", null, true);
+    if (isComplete(P.kind, ref)) setProgress(100, onlineOk(P.kind, ref) && !isDone(ref) ? "submitted online to the University – all steps complete" : "all steps complete", onlineOk(P.kind, ref) && !isDone(ref) ? "विश्वविद्यालय को ऑनलाइन जमा – सभी चरण पूर्ण" : "सभी चरण पूर्ण", null, true);
     else setProgress(90, "next: email your documents to the Registrar", "अगला: अपने दस्तावेज़ कुलसचिव को ई-मेल करें", "#emailStep", false);
     const bc = $("#beforeStart"); if (bc) bc.hidden = true;
     return;
@@ -307,7 +310,7 @@ function emailStep(kind, ack, ref){
     box.setAttribute("aria-labelledby", "emailStepH");
     box.innerHTML = '<div class="es-head"><h3 id="emailStepH" class="mb0"></h3><span class="es-badge" id="esBadge"></span></div>' +
       '<p class="es-status" id="esStatus" role="status" aria-live="polite"></p>' +
-      '<p>' + bi("Your documents must reach the Registrar by e-mail. Please send them from your own e-mail account:", "आपके दस्तावेज़ ई-मेल द्वारा कुलसचिव तक पहुँचने चाहिए। कृपया उन्हें अपने ई-मेल खाते से भेजें:") + '</p>' +
+      '<p class="es-must">' + bi("Your documents must reach the Registrar by e-mail. Please send them from your own e-mail account:", "आपके दस्तावेज़ ई-मेल द्वारा कुलसचिव तक पहुँचने चाहिए। कृपया उन्हें अपने ई-मेल खाते से भेजें:") + '</p>' +
       '<dl class="es-details"><dt>' + bi("To", "प्रति") + '</dt><dd>' + REG + '</dd><dt>CC</dt><dd>' + CC.join(", ") + '</dd><dt>' + bi("Subject", "विषय") + '</dt><dd>' + esc(c.subject) + '</dd></dl>' +
       '<p class="mb0"><b>' + bi("Attach these files:", "ये फ़ाइलें संलग्न करें:") + '</b></p><ul class="es-check">' + c.check.map(x => '<li>☐ ' + bi(esc(x[0]) + (x[2].length ? ": " + esc(x[2].join(", ")) : ""), esc(x[1]) + (x[2].length ? ": " + esc(x[2].join(", ")) : "")) + '</li>').join("") + '</ul>' +
       '<p class="notice info small es-note">📎 ' + bi("Your mail app cannot attach files automatically. After the e-mail opens, attach the files listed above before you press Send.", "आपका मेल ऐप फ़ाइलें अपने आप संलग्न नहीं कर सकता। ई-मेल खुलने के बाद, भेजने से पहले ऊपर दी गई फ़ाइलें संलग्न करें।") + '</p>' +
@@ -333,30 +336,35 @@ function renderES(kind, box, ref, ack){
   const cb = $("#esConfirm", box);
   cb.disabled = !st.clicked;
   cb.checked = !!st.confirmed;
-  box.classList.toggle("done", !!st.confirmed);
-  $("#esBadge", box).innerHTML = st.confirmed ? "✓ " + bi("Submitted", "जमा") : "⚠ " + bi("Required step", "आवश्यक चरण");
-  $("#emailStepH", box).innerHTML = st.confirmed ? bi("Documents emailed to the Registrar", "दस्तावेज़ कुलसचिव को ई-मेल किए गए") : bi("Final step: email your documents to the Registrar", "अंतिम चरण: अपने दस्तावेज़ कुलसचिव को ई-मेल करें");
+  const onl = !st.confirmed && onlineOk(kind, ref);
+  box.classList.toggle("done", !!st.confirmed || onl);
+  box.classList.toggle("es-online-ok", onl);
+  $("#esBadge", box).innerHTML = st.confirmed ? "✓ " + bi("Submitted", "जमा") : onl ? "✓ " + bi("Submitted online", "ऑनलाइन जमा") : "⚠ " + bi("Required step", "आवश्यक चरण");
+  $("#emailStepH", box).innerHTML = st.confirmed ? bi("Documents emailed to the Registrar", "दस्तावेज़ कुलसचिव को ई-मेल किए गए") : onl ? bi("Submitted online to the University", "विश्वविद्यालय को ऑनलाइन जमा") : bi("Final step: email your documents to the Registrar", "अंतिम चरण: अपने दस्तावेज़ कुलसचिव को ई-मेल करें");
   $("#esStatus", box).innerHTML = st.confirmed ? '<b class="ok-text">✓ ' + bi("Submitted – thank you. Keep your PDF copy and reference number.", "जमा – धन्यवाद। अपनी PDF प्रति एवं संदर्भ संख्या अपने पास रखें।") + '</b>'
+    : onl ? '<b class="ok-text">✓ ' + bi("Your application and Marksheet have been delivered online to the University. No further action is required.", "आपका आवेदन एवं अंकतालिका विश्वविद्यालय को ऑनलाइन भेज दिए गए हैं। आगे किसी कार्रवाई की आवश्यकता नहीं है।") + '</b> ' + bi("Optional backup: you may also e-mail your documents to the Registrar yourself, if you wish.", "वैकल्पिक बैकअप: यदि आप चाहें, तो अपने दस्तावेज़ स्वयं भी कुलसचिव को ई-मेल कर सकते हैं।")
     : '<b class="es-action">' + bi("Action required: email your documents", "कार्रवाई आवश्यक: अपने दस्तावेज़ ई-मेल करें") + '</b>';
-  $("#esHint", box).innerHTML = st.confirmed ? "" : !st.clicked ? bi("First click “Email your documents to the Registrar” (or “Open in Gmail”), then tick the box after you have sent the e-mail.", "पहले “अपने दस्तावेज़ कुलसचिव को ई-मेल करें” (या “Gmail में खोलें”) पर क्लिक करें, फिर ई-मेल भेजने के बाद बॉक्स पर टिक करें।")
+  const must = $(".es-must", box); if (must) must.hidden = onl || (st.confirmed && onlineOk(kind, ref));
+  $("#esHint", box).innerHTML = st.confirmed ? "" : onl ? bi("Optional: if you send the backup e-mail, tick the box afterwards.", "वैकल्पिक: यदि आप बैकअप ई-मेल भेजते हैं, तो बाद में बॉक्स पर टिक करें।") : !st.clicked ? bi("First click “Email your documents to the Registrar” (or “Open in Gmail”), then tick the box after you have sent the e-mail.", "पहले “अपने दस्तावेज़ कुलसचिव को ई-मेल करें” (या “Gmail में खोलें”) पर क्लिक करें, फिर ई-मेल भेजने के बाद बॉक्स पर टिक करें।")
     : bi("After you have sent the e-mail with the files attached, tick the box to finish.", "फ़ाइलें संलग्न कर ई-मेल भेजने के बाद, पूरा करने हेतु बॉक्स पर टिक करें।");
-  ack.classList.toggle("es-pending", !st.confirmed);
-  ack.classList.toggle("es-complete", !!st.confirmed);
+  ack.classList.toggle("es-pending", !st.confirmed && !onl);
+  ack.classList.toggle("es-complete", !!st.confirmed || onl);
   const h2 = $("h2", ack);
   if (h2) { let sb = $(".es-title-badge", ack); if (!sb) { sb = document.createElement("p"); sb.className = "es-title-badge"; h2.insertAdjacentElement("afterend", sb); }
-    sb.innerHTML = st.confirmed ? '<span class="sub-status sub-online">✓ ' + bi("Submitted", "जमा") + '</span>' : '<span class="sub-status es-req">⚠ ' + bi("Action required: email your documents", "कार्रवाई आवश्यक: अपने दस्तावेज़ ई-मेल करें") + '</span>'; }
+    sb.innerHTML = st.confirmed ? '<span class="sub-status sub-online">✓ ' + bi("Submitted", "जमा") + '</span>' : onl ? '<span class="sub-status sub-online">✓ ' + bi("Submitted online", "ऑनलाइन जमा") + '</span>' : '<span class="sub-status es-req">⚠ ' + bi("Action required: email your documents", "कार्रवाई आवश्यक: अपने दस्तावेज़ ई-मेल करें") + '</span>'; }
 }
 
 /* ---------------- Track / My Applications decorations ---------------- */
-function statusChip(ref){
+function statusChip(ref, kind){
+  if (!isDone(ref) && onlineOk(kind, ref)) return '<span class="sub-status sub-online es-chip">✓ ' + bi("Submitted online · 100%", "ऑनलाइन जमा · 100%") + '</span>';
   return isDone(ref) ? '<span class="sub-status sub-online es-chip">✓ ' + bi("Submitted · 100%", "जमा · 100%") + '</span>'
     : '<span class="sub-status es-req es-chip">⚠ ' + bi("Action required: email your documents · 90%", "कार्रवाई आवश्यक: अपने दस्तावेज़ ई-मेल करें · 90%") + '</span>';
 }
 function decorateLists(){
   $$("[data-es-chip]").forEach(e => e.remove());
   const tag = (cell, ref, kind) => { if (!cell) return; const s = document.createElement("div"); s.dataset.esChip = "1"; s.className = "es-chip-wrap";
-    const link = isDone(ref) ? "" : ' <a class="small" href="' + (kind === "verify" ? "verify.html" : kind === "appeal" ? "appeal.html" : "apply.html") + '" data-es-open="' + esc(ref) + '" data-es-kind="' + kind + '">' + bi("Complete this step →", "यह चरण पूरा करें →") + '</a>';
-    s.innerHTML = statusChip(ref) + link; cell.appendChild(s); };
+    const link = isComplete(kind, ref) ? "" : ' <a class="small" href="' + (kind === "verify" ? "verify.html" : kind === "appeal" ? "appeal.html" : "apply.html") + '" data-es-open="' + esc(ref) + '" data-es-kind="' + kind + '">' + bi("Complete this step →", "यह चरण पूरा करें →") + '</a>';
+    s.innerHTML = statusChip(ref, kind) + link; cell.appendChild(s); };
   $$("#myApps [data-view]").forEach(b => tag(b.closest("tr").children[3], b.dataset.view, "rti"));
   $$("#myApps [data-dlap]").forEach(b => { const tr = b.closest("tr"); if (tr && tr.children.length >= 5 && !b.closest("#trackResult")) tag(tr.children[3], b.dataset.dlap, "appeal"); });
   $$("#verList [data-vdl]").forEach(b => tag(b.closest("tr").children[2], b.dataset.vdl, "verify"));
@@ -364,7 +372,7 @@ function decorateLists(){
   if (tr && tr.children.length) {
     const refEl = $(".refno", tr);
     if (refEl && !$("[data-es-chip]", tr)) { const ref = refEl.textContent.trim(); const kind = /\/FA\//.test(ref) ? "appeal" : /CCSU\/VER\//.test(ref) ? "verify" : "rti";
-      if (findRec(kind, ref)) { const s = document.createElement("p"); s.dataset.esChip = "1"; s.className = "es-chip-wrap"; s.innerHTML = statusChip(ref); refEl.insertAdjacentElement("afterend", s); } }
+      if (findRec(kind, ref)) { const s = document.createElement("p"); s.dataset.esChip = "1"; s.className = "es-chip-wrap"; s.innerHTML = statusChip(ref, kind); refEl.insertAdjacentElement("afterend", s); } }
   }
 }
 document.addEventListener("click", e => {
