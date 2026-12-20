@@ -185,7 +185,7 @@ async function buildApplicationPdf(app){
     ["Send to", pioEmail()]
   ]);
   P.h2("What happens next");
-  P.p("1. E-mail this PDF (and any supporting document) together with the payment details (UTR/transaction ID, date, amount) to " + pioEmail() + " using the 'Email application' button, or send a printed, signed copy by post to: " + C.pio.address + ".");
+  P.p("1. E-mail this PDF together with your Marksheet (compulsory), the payment receipt and any supporting document, along with the payment details (UTR/transaction ID, date, amount) to " + pioEmail() + " using the 'Email application' button, or send a printed, signed copy by post to: " + C.pio.address + ".");
   P.p("2. The Public Information Officer is required to reply within " + C.replyDays + " days of receiving the request (48 hours where life or liberty is involved) - Section 7(1), RTI Act 2005. The due date shown above is indicative, counted from the date this application was generated.");
   P.p("3. If you receive no reply in time, or are not satisfied, you may file a First Appeal within " + C.firstAppealDays + " days before the " + officer(C.faa) + " (Section 19(1)). A Second Appeal lies to the State Information Commission within " + C.secondAppealDays + " days of the first appeal decision (Section 19(3)).");
   P.p("Status updates are communicated by the University by e-mail / post. This portal does not store your data on any server.", { size: 8.5 });
@@ -207,6 +207,7 @@ async function buildApplicationPdf(app){
   P.kv([
     ["Department / Section", app.r.department + (app.r.departmentOther ? " - " + app.r.departmentOther : "")],
     ["Subject", app.r.subject], ["Period", app.r.period || "-"], ["Preferred mode", MODE[app.r.mode] || app.r.mode],
+    ["Marksheet (compulsory)", app.r.marksheetFile || "Not attached"],
     ["Supporting document", app.r.docFile || "None"]
   ]);
   P.p("Information sought:", { bold:true, after:1 });
@@ -259,7 +260,9 @@ function appMailBody(app){
     "Department/Section: " + app.r.department + (app.r.departmentOther ? " - " + app.r.departmentOther : "") + "\nSubject: " + app.r.subject +
     "\nPeriod: " + (app.r.period || "-") + "\nPreferred mode: " + (MODE[app.r.mode] || "") + "\n\nInformation sought:\n" + app.r.info + "\n\n" +
     ("Fee: Rs. " + C.fee.amount + "/- - UTR / Transaction ID: " + app.pay.ref + "\n") +
-    "\nThe complete application (PDF " + pdfName(app.ref) + ") is attached.\n\nYours faithfully,\n" + app.p.name;
+    "\nThe complete application (PDF " + pdfName(app.ref) + ") is attached." +
+    "\nMarksheet attached: " + (app.r.marksheetFile || "(compulsory)") + (app.r.docFile ? "\nSupporting document attached: " + app.r.docFile : "") +
+    "\n\nIMPORTANT: The Marksheet is compulsory. Please attach BOTH the application PDF (" + pdfName(app.ref) + ") and a copy of the Marksheet" + (app.r.docFile ? ", plus the supporting document," : "") + " to this e-mail before sending, together with the payment receipt.\n\nYours faithfully,\n" + app.p.name;
 }
 function appealMailBody(ap){
   return "To,\n" + officer(C.faa) + "\n" + C.universityName + "\n\nSub: First Appeal under Section 19(1) of the RTI Act, 2005\n\n" +

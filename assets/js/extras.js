@@ -77,6 +77,7 @@ function buildICS(app){
 const BEFORE = {
   apply: { time: ["about 10 minutes", "लगभग 10 मिनट"], items: [
     ["Your name, e-mail, mobile number and postal address.", "आपका नाम, ई-मेल, मोबाइल नंबर एवं डाक पता।"],
+    ["Your Marksheet – compulsory upload (PDF, JPG or PNG, max 2 MB).", "आपकी अंकतालिका – अनिवार्य अपलोड (PDF, JPG या PNG, अधिकतम 2 MB)।"],
     ["The details of the information you want (department, subject and description). A supporting PDF (max 2 MB) is optional.", "आपको चाहिए सूचना का विवरण (विभाग, विषय एवं विवरण)। सहायक PDF (अधिकतम 2 MB) वैकल्पिक है।"],
     ["Fee Rs 390/- paid to the university account, and the payment UTR / transaction ID.", "विश्वविद्यालय खाते में जमा Rs 390/- शुल्क एवं भुगतान UTR / लेन-देन आईडी।"],
     ["After submitting, e-mail your PDF and payment receipt to the Registrar – this last step is required.", "जमा करने के बाद अपनी PDF एवं भुगतान रसीद कुलसचिव को ई-मेल करें – यह अंतिम चरण आवश्यक है।"] ] },
@@ -163,6 +164,8 @@ function itemsFor(kind, form){
     add(v("subject").length >= 5, "give a short subject", "संक्षिप्त विषय लिखें", '[name="subject"]');
     add(v("info").length >= 20, "describe the information you need", "आवश्यक सूचना का विवरण दें", '[name="info"]');
     add(v("mode"), "choose how to receive the information", "सूचना प्राप्त करने का माध्यम चुनें", '[name="mode"]');
+    const msOk = (() => { const inp = form.querySelector('[name="marksheetFile"]'); const ok = inp && inp.closest(".field") && inp.closest(".field").querySelector(".file-ok"); const tx = ok ? ok.textContent : ""; return /✓/.test(tx) && !/attach it again|दोबारा संलग्न/.test(tx); })();
+    add(msOk, "upload your marksheet (compulsory)", "अपनी अंकतालिका अपलोड करें (अनिवार्य)", '[name="marksheetFile"]');
     add(/^[A-Za-z0-9\/-]{6,30}$/.test(v("pay.ref")), "enter the payment UTR / transaction ID", "भुगतान UTR / लेन-देन आईडी लिखें", '[name="pay.ref"]');
     add(step === 3, "review your application", "अपने आवेदन की समीक्षा करें", null);
     add(v("declare"), "accept the declaration", "घोषणा स्वीकार करें", '[name="declare"]');
@@ -198,6 +201,12 @@ function updateProgress(){
   const form = $(P.form), ack = $(P.ack);
   if (ack && !ack.hidden) {
     const ref = ($(P.ref) || {}).textContent.trim();
+    /* Marksheet guard: an RTI / verification acknowledgement without a Marksheet on record never reaches 100% */
+    if (P.kind === "rti" || P.kind === "verify") {
+      const rec = findRec(P.kind, ref);
+      const hasMs = !!rec && (P.kind === "rti" ? !!(rec.r && rec.r.marksheetFile) : (rec.files || []).some(f => f && f.field === "marksheetFile"));
+      if (rec && !hasMs) { setProgress(isDone(ref) ? 85 : 80, "Marksheet missing: the Marksheet is compulsory – e-mail your Marksheet copy to the Registrar with this reference", "अंकतालिका नहीं मिली: अंकतालिका अनिवार्य है – इस संदर्भ के साथ अपनी अंकतालिका की प्रति कुलसचिव को ई-मेल करें", "#emailStep", false); const bc0 = $("#beforeStart"); if (bc0) bc0.hidden = true; return; }
+    }
     if (isDone(ref)) setProgress(100, "all steps complete", "सभी चरण पूर्ण", null, true);
     else setProgress(90, "next: email your documents to the Registrar", "अगला: अपने दस्तावेज़ कुलसचिव को ई-मेल करें", "#emailStep", false);
     const bc = $("#beforeStart"); if (bc) bc.hidden = true;
@@ -207,8 +216,14 @@ function updateProgress(){
   if (!form) return;
   const items = itemsFor(P.kind, form);
   const done = items.filter(i => i.ok).length, total = items.length + 2;
-  const pct = done / total * 90;
-  const nx = items.find(i => !i.ok);
+  let pct = done / total * 90;
+  let nx = items.find(i => !i.ok);
+  /* Marksheet guard: while the compulsory Marksheet is missing the form stays visibly incomplete (never 100%) */
+  if (P.kind === "rti" || P.kind === "verify") {
+    const msItem = items.find(i => i.sel === '[name="marksheetFile"]');
+    if (msItem && !msItem.ok) { pct = Math.min(pct, 85); if (nx && nx !== msItem) nx = Object.assign({}, nx, { en: nx.en + " · Marksheet still required", hi: nx.hi + " · अंकतालिका अभी भी आवश्यक है" }); }
+  }
+  pct = Math.min(pct, 90);
   if (nx) setProgress(pct, "next: " + nx.en, "अगला: " + nx.hi, nx.sel, false);
   else setProgress(pct, "next: submit online", "अगला: ऑनलाइन जमा करें", P.kind === "rti" ? "#submitBtn" : P.kind === "appeal" ? "#appealSubmit" : "#verSubmit", false);
 }
@@ -240,6 +255,7 @@ function emailContent(kind, ref){
     check.push(["Request summary PDF " + R.pdfName(ref) + " (recommended)", "अनुरोध सारांश PDF " + R.pdfName(ref) + " (अनुशंसित)", []]);
   } else if (kind === "rti") {
     check.push(["Your RTI application PDF " + R.pdfName(ref), "आपका आरटीआई आवेदन PDF " + R.pdfName(ref), []]);
+    check.push(["Marksheet (compulsory)", "अंकतालिका (अनिवार्य)", rec.r && rec.r.marksheetFile ? [rec.r.marksheetFile] : []]);
     check.push(["Payment receipt for Rs 390/-", "Rs 390/- की भुगतान रसीद", []]);
     if (rec.r && rec.r.docFile) check.push(["Supporting document: " + rec.r.docFile, "सहायक दस्तावेज़: " + rec.r.docFile, []]);
   } else {
@@ -420,7 +436,7 @@ async function showPreview(inp, file){
   rep.addEventListener("click", () => inp.click()); h.appendChild(rep);
 }
 document.addEventListener("change", e => {
-  const inp = e.target; if (!inp || inp.name !== "docFile") return;
+  const inp = e.target; if (!inp || (inp.name !== "docFile" && inp.name !== "marksheetFile")) return;
   setTimeout(() => { const f = inp.files && inp.files[0]; const ok = $(".file-ok", inp.closest(".field")); if (f && ok && /✓/.test(ok.textContent)) showPreview(inp, f); else if (!f) showPreview(inp, null); }, 50);
 });
 function decorateVerifyChips(){

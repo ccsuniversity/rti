@@ -12,7 +12,9 @@ $$("select[data-states]").forEach(s => STATES.forEach(n => s.add(new Option(n, n
 $$("select[data-updistricts]").forEach(s => UP_DISTRICTS.forEach(n => s.add(new Option(n, n))));
 
 /* ---------- state ---------- */
-const state = { step: 1, data: {}, files: {}, fileObjs: {}, touched: new Set(), maxStep: 1 };
+const state = { step: 1, data: {}, files: {}, fileObjs: {}, fileLost: {}, touched: new Set(), maxStep: 1 };
+/* files kept after submission (keyed by reference) so an online retry after a refresh still attaches the Marksheet */
+const SUBP = "subrti:", subMem = {};
 const fields = () => $$("[name]", form);
 function getVal(el){
   if (el.type === "checkbox") return el.checked;
@@ -78,6 +80,8 @@ function validateField(name){
   const el = form.querySelector('[name="' + name + '"]'); if (!el || !isVisible(el)) return "";
   const v = V(name); let msg = "";
   if (state.fileErr && state.fileErr[name]) msg = state.fileErr[name];
+  else if (name === "marksheetFile" && state.fileLost[name]) msg = t("Your marksheet was selected earlier but could not be restored. Please upload your marksheet again (PDF, JPG or PNG, max 2 MB).", "आपकी अंकतालिका पहले चुनी गई थी, पर पुनर्स्थापित नहीं हो सकी। कृपया अपनी अंकतालिका दोबारा अपलोड करें (PDF, JPG या PNG, अधिकतम 2 MB)।");
+  else if (name === "marksheetFile" && !state.fileObjs[name]) msg = t("Please upload your marksheet (compulsory – PDF, JPG or PNG, max 2 MB).", "कृपया अपनी अंकतालिका अपलोड करें (अनिवार्य – PDF, JPG या PNG, अधिकतम 2 MB)।");
   else if (OPTIONAL.has(name)) { const r = ruleFor(name); msg = r && v ? r(v) : ""; }
   else { const r = ruleFor(name); msg = r ? r(v ?? "") : (v ? "" : t("Required.","आवश्यक।")); }
   return msg;
@@ -151,7 +155,7 @@ function renderReview(){
     sec(2, t("Step 2 · RTI details","चरण 2 · आरटीआई विवरण"), [
       row(t("Department / Section","विभाग / अनुभाग"), DEPT_LABEL()), row(t("Subject","विषय"), V("subject")),
       row(t("Information sought","माँगी गई सूचना"), V("info")), row(t("Period","अवधि"), V("period")),
-      row(t("Preferred mode","माध्यम"), V("mode") ? R.MODE[V("mode")] : ""), row(t("Supporting document","सहायक दस्तावेज़"), V("docFile") || t("None","कोई नहीं"))]);
+      row(t("Preferred mode","माध्यम"), V("mode") ? R.MODE[V("mode")] : ""), row(t("Marksheet (compulsory)","अंकतालिका (अनिवार्य)"), state.fileObjs.marksheetFile ? (state.files.marksheetFile || {}).name : ""), row(t("Supporting document","सहायक दस्तावेज़"), V("docFile") || t("None","कोई नहीं"))]);
 }
 function render(){
   readAll(); applyVisibility(); readAll();
@@ -195,12 +199,15 @@ function copyComm(){ ["house","locality","po","state","district","districtUP","p
 state.fileErr = {};
 $$("input[type=file]", form).forEach(inp => inp.addEventListener("change", () => {
   const f = inp.files[0], max = +inp.dataset.maxKb, name = inp.name, ok = inp.closest(".field").querySelector(".file-ok");
-  state.touched.add(name); delete state.fileErr[name]; delete state.files[name]; delete state.fileObjs[name]; R.drafts.Files.del("rti:" + name); ok.textContent = "";
+  state.touched.add(name); delete state.fileErr[name]; delete state.files[name]; delete state.fileObjs[name]; delete state.fileLost[name]; R.drafts.Files.del("rti:" + name); ok.textContent = "";
   if (f) {
+    const isMs = name === "marksheetFile";
+    delete state.fileLost[name];
     const isPdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name);
-    if (!isPdf) state.fileErr[name] = t("Only PDF files are allowed.","केवल PDF फ़ाइल की अनुमति है।");
+    const isImg = /^(image\/jpeg|image\/png)$/.test(f.type) || /\.(jpe?g|png)$/i.test(f.name);
+    if (isMs ? !(isPdf || isImg) : !isPdf) state.fileErr[name] = isMs ? t("Only PDF, JPG or PNG files are allowed for the marksheet.","अंकतालिका हेतु केवल PDF, JPG या PNG फ़ाइलें स्वीकार्य हैं।") : t("Only PDF files are allowed.","केवल PDF फ़ाइल की अनुमति है।");
     else if (f.size > max * 1024) state.fileErr[name] = t("File is " + Math.ceil(f.size/1024) + " KB – the limit is " + (max >= 1024 ? (max/1024) + " MB" : max + " KB") + ".", "फ़ाइल " + Math.ceil(f.size/1024) + " KB है – सीमा " + (max >= 1024 ? (max/1024) + " MB" : max + " KB") + " है।");
-    else { state.files[name] = { name: f.name, size: f.size }; state.fileObjs[name] = new File([f.slice(0, f.size, f.type || "application/pdf")], f.name, { type: f.type || "application/pdf" }); R.drafts.Files.put("rti:" + name, state.fileObjs[name]); ok.textContent = "✓ " + f.name + " (" + Math.ceil(f.size/1024) + " KB) — " + t("remember to attach it to your e-mail.","इसे अपने ई-मेल में संलग्न करना याद रखें।"); }
+    else { const ftype = f.type || (isPdf ? "application/pdf" : /\.png$/i.test(f.name) ? "image/png" : "image/jpeg"); state.files[name] = { name: f.name, size: f.size }; state.fileObjs[name] = new File([f.slice(0, f.size, ftype)], f.name, { type: ftype }); R.drafts.Files.put("rti:" + name, state.fileObjs[name]); ok.textContent = "✓ " + f.name + " (" + Math.ceil(f.size/1024) + " KB) — " + t("remember to attach it to your e-mail.","इसे अपने ई-मेल में संलग्न करना याद रखें।"); }
     if (state.fileErr[name]) inp.value = "";
   }
   render(); scheduleSave();
@@ -232,9 +239,10 @@ async function restore(d){
     const ok = inp.closest(".field").querySelector(".file-ok");
     const blob = await DF.Files.get("rti:" + k);
     if (blob) {
-      state.fileObjs[k] = blob;
+      state.fileObjs[k] = blob; delete state.fileLost[k];
       DF.fileChip(ok, f.name, blob.size, () => removeFile(k));
     } else {
+      if (k === "marksheetFile") { state.fileLost[k] = true; state.touched.add(k); }
       ok.textContent = "✓ " + f.name + " — " + t("selected earlier; please attach it again.","पहले चुनी गई; कृपया दोबारा संलग्न करें।");
     }
   }
@@ -246,13 +254,14 @@ async function restore(d){
 }
 function removeFile(k){
   const inp = form.querySelector('[name="' + k + '"]');
-  delete state.files[k]; delete state.fileObjs[k]; DF.Files.del("rti:" + k);
+  delete state.files[k]; delete state.fileObjs[k]; delete state.fileLost[k]; DF.Files.del("rti:" + k);
+  if (k === "marksheetFile") state.touched.add(k);
   if (inp) { inp.value = ""; inp.closest(".field").querySelector(".file-ok").textContent = ""; }
   render(); scheduleSave();
 }
 function startFresh(){
   clearTimeout(saveT);
-  form.reset(); state.files = {}; state.fileObjs = {}; state.fileErr = {}; state.touched.clear(); state.maxStep = 1; state.dirty = false;
+  form.reset(); state.files = {}; state.fileObjs = {}; state.fileErr = {}; state.fileLost = {}; state.touched.clear(); state.maxStep = 1; state.dirty = false;
   R.Store.clearDraft(); DF.Files.clearPrefix("rti:");
   $$(".file-ok", form).forEach(e => e.textContent = ""); if (pill) pill.classList.remove("show");
   const rb = $("#restoredBanner"); if (rb) rb.hidden = true;
@@ -270,6 +279,8 @@ $("#clearForm").addEventListener("click", () => { if (!confirm(t("Clear all ente
 /* ---------- submit ---------- */
 form.addEventListener("submit", async e => {
   e.preventDefault();
+  readAll();
+  if (!state.fileObjs.marksheetFile) { state.touched.add("marksheetFile"); goStep(2); setTimeout(focusFirstError, 300); R.toast(t("Please upload your marksheet (compulsory) before submitting.", "जमा करने से पहले कृपया अपनी अंकतालिका (अनिवार्य) अपलोड करें।")); return; }
   if (![1,2,3].every(stepValid)) { const bad = [1,2,3].find(n => !stepValid(n)); stepFields(bad).forEach(f => state.touched.add(f)); goStep(bad); setTimeout(focusFirstError, 300); return; }
   submitBtn.disabled = true; submitBtn.textContent = t("Generating…","तैयार हो रहा है…");
   readAll();
@@ -277,11 +288,14 @@ form.addEventListener("submit", async e => {
   const app = {
     ref: R.makeRef(C.referencePrefix), submittedAt: new Date().toISOString(), version: 1,
     p: { applyingFor:D.applyingFor, orgName: D.applyingFor === "org" ? D.orgName : "", nationality:"Indian", name:D.name, aadhaar:(D.aadhaar||"").replace(/\s/g,""), email:D.email, mobile:D.mobile, comm:a("comm"), sameAddr:!!D.sameAddr, perm: D.sameAddr ? a("comm") : a("perm") },
-    r: { department:D.department, departmentOther: D.department === "Other" ? D.departmentOther : "", subject:D.subject, info:D.info, period:D.period, mode:D.mode, docFile:(state.files.docFile||{}).name || "" },
+    r: { department:D.department, departmentOther: D.department === "Other" ? D.departmentOther : "", subject:D.subject, info:D.info, period:D.period, mode:D.mode, docFile:(state.files.docFile||{}).name || "", marksheetFile: state.fileObjs.marksheetFile ? (state.files.marksheetFile||{}).name || state.fileObjs.marksheetFile.name : "" },
     pay: { ref:D["pay.ref"] }
   };
   try {
     const doc = await R.buildApplicationPdf(app);
+    /* keep the uploads for this reference (IndexedDB) so a retry after refresh still bundles the Marksheet */
+    subMem[app.ref] = Object.assign({}, state.fileObjs);
+    for (const k of ["marksheetFile", "docFile"]) if (state.fileObjs[k]) { try { await R.drafts.Files.put(SUBP + app.ref + ":" + k, state.fileObjs[k]); } catch (e) { console.warn("keep upload", e); } }
     app.online = R.online && R.online.enabled() ? "sending" : "draft";
     R.Store.saveApp(app); state.submitted = true; state.dirty = false; R.Store.clearDraft(); R.drafts.Files.clearPrefix("rti:"); R.drafts.LastAck.set("rti", app.ref);
     showAck(app, doc);
@@ -301,6 +315,7 @@ function appFields(app){
     ["Department / Section", app.r.department + (app.r.departmentOther ? " - " + app.r.departmentOther : "")],
     ["Subject", app.r.subject], ["Information Sought", app.r.info], ["Period", app.r.period || "-"],
     ["Preferred Mode of Receiving Information", R.MODE[app.r.mode] || app.r.mode],
+    ["Marksheet (compulsory)", app.r.marksheetFile || "Not attached"],
     ["Supporting Document", app.r.docFile || "None"],
     ["Fee", "Rs 390/-"], ["Payment UTR / Transaction ID", app.pay.ref]
   ];
@@ -310,13 +325,18 @@ async function sendOnline(app, doc){
   const box = $("#ackOnline"); if (!ackOnline) ackOnline = R.online.panel(box, "rti");
   ackOnline.onRetry = () => sendOnline(app, doc);
   ackOnline.sending();
-  const sup = state.fileObjs.docFile;
+  const kept = subMem[app.ref] || {};
+  const getUp = async k => kept[k] || state.fileObjs[k] || await R.drafts.Files.get(SUBP + app.ref + ":" + k);
+  const ms = await getUp("marksheetFile"), sup = await getUp("docFile");
+  const ups = [];
+  if (ms) ups.push({ file: ms, label: "Marksheet" });
+  if (sup) ups.push({ file: sup, label: "Supporting document" });
   const res = await R.online.send({
     subject: "Online RTI Application \u2013 " + app.ref,
     replyto: app.p.email,
     fields: appFields(app),
     pdf: doc.output("blob"), pdfName: R.pdfName(app.ref),
-    files: sup ? [{ file: sup }] : []
+    files: ups
   });
   app.online = res.ok ? "online" : "failed";
   const saved = R.Store.findApp(app.ref); if (saved) { saved.online = app.online; R.Store.saveApp(saved); }

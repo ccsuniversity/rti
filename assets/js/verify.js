@@ -35,7 +35,7 @@ function render(){
   });
   renderUploads();
   const upMiss = UP_NAMES.filter(k => UP[k].req && !upFiles[k].length).length + UP_NAMES.filter(k => upErr[k]).length + (upTotal() > MAX_TOTAL ? 1 : 0);
-  btn.disabled = errs > 0;
+  btn.disabled = errs > 0 || !!upProblem();
   const left = errs + upMiss;
   $("#verGate").textContent = left ? t(left + " field(s) still need attention" + (upMiss && !errs ? " – upload the marksheet and the payment receipt." : "."), left + " फ़ील्ड पर ध्यान दें" + (upMiss && !errs ? " – अंकतालिका और भुगतान रसीद अपलोड करें।" : "।")) : t("Ready to generate your request.","अनुरोध तैयार करने के लिए सब ठीक है।");
   $("#verTo").textContent = recipients().join(", ");
@@ -166,12 +166,13 @@ function mailBody(v){
   return "To,\n" + (v.purpose === "wes" ? "The Vigilance Cell" : "The Registrar") + ",\nChaudhary Charan Singh University, Meerut\n\nSub: " + (v.purpose === "wes" ? "WES – request for transcript / degree / academic records" : "Verification of " + DOCS[v.docType]) + " – " + v.name + "\n\n" +
     "Request ref.: " + v.ref + "\nStudent name: " + v.name + "\nEnrolment/Roll no.: " + v.roll + "\nCourse: " + v.course + "\nYear: " + v.year + "\nDocument: " + DOCS[v.docType] + "\nPurpose: " + (v.purpose === "wes" ? "WES" : "General") +
     "\n\nVerification fee: Rs. 390/- - UTR / Transaction ID: " + v.payRef +
+    "\n\nThe Marksheet is compulsory - please attach the Marksheet (and the payment receipt) to this e-mail before sending." +
     "\n\nAttached files:\n- " + R.pdfName(v.ref) + " (request summary)" + (v.files || []).map(f => "\n- " + f.name + " (" + f.label + ")").join("") + (v.purpose === "wes" ? "\n- WES request form (send with the documents if not uploaded above)" : "") + "\n\nRegards,\n" + v.name + "\n" + v.email;
 }
 form.addEventListener("submit", async e => {
   e.preventDefault(); Object.keys(RULES).forEach(n => touched.add(n)); render();
   UP_NAMES.forEach(k => upTouched.add(k)); render();
-  if (btn.disabled || upProblem()) { const b = form.querySelector("[aria-invalid=true], .field.invalid input"); if (b) b.focus(); return; }
+  if (btn.disabled || upProblem() || !upFiles.marksheetFile.length) { const b = form.querySelector("[aria-invalid=true], .field.invalid input"); if (b) b.focus(); return; }
   const v = { ref: R.makeRef("CCSU/VER"), createdAt: new Date().toISOString(), files: attachedList() }; Object.keys(RULES).forEach(n => v[n] = val(n));
   const vref0 = v.ref; submittedUploads = UP_NAMES.flatMap(k => upFiles[k]).map(f => ({ file: f, ref: vref0 }));
   const doc = await buildPdf(v);
@@ -219,6 +220,7 @@ async function sendOnline(v, doc){
       ["Document Type", DOCS[v.docType]], ["Purpose", v.purpose === "wes" ? "WES (World Education Services)" : "General verification"],
       ["Reply Email", v.email], ["Verification Fee", "Rs 390/-"], ["Payment UTR / Transaction ID", v.payRef],
       ["Documents to be verified", "To be sent by the student by e-mail / post as per the University's verification instructions"],
+      ["Marksheet (compulsory)", ((v.files || []).find(f => f.field === "marksheetFile") || {}).name || "Not attached"],
       ["Attached Files", R.pdfName(v.ref) + " (request summary)" + (v.files || []).map(f => "; " + f.name + " (" + f.label + ")").join("")]
     ],
     pdf: doc.output("blob"), pdfName: R.pdfName(v.ref),
